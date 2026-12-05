@@ -1,0 +1,41 @@
+# After a reboot, brain worker revive reopens the workers whose brief is unfinished and leaves the
+# finished ones closed. --dry-run only says what it would do.
+
+mkdir $HOME/code/acme $HOME/brains
+exec brain new acme --kind work --code-root $HOME/code/acme
+env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
+cp open.md $HOME/brains/acme/vault/workers/open.md
+cp finished.md $HOME/brains/acme/vault/workers/finished.md
+
+exec brain worker start open --dir $HOME/code/acme
+exec brain worker start finished --dir $HOME/code/acme
+waitfor $HOME/claude-calls.log 'workers/open\.md'
+waitfor $HOME/claude-calls.log 'workers/finished\.md'
+exec brain worker list
+stdout 'finished .*done'
+
+# The reboot.
+exec tmux kill-server
+
+exec brain worker revive --dry-run
+stdout 'open .*would revive'
+stdout 'finished .*left closed'
+! exec tmux has-session -t =a-open
+
+exec brain worker revive
+waitfor $HOME/claude-calls.log '--resume '
+exec tmux has-session -t =a-open
+! exec tmux has-session -t =a-finished
+exec brain worker stop open
+exec brain worker stop finished
+
+-- open.md --
+---
+status: working
+---
+# open
+-- finished.md --
+---
+status: done
+---
+# finished

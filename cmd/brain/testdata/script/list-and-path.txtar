@@ -1,0 +1,22 @@
+# brain list shows every compartment; brain path prints the session's vault, or says why there
+# is none.
+
+mkdir $HOME/code/acme
+exec brain new acme --kind work --code-root $HOME/code/acme
+
+exec brain list
+stdout '^acme +kind=work +config='${HOME@R}'/\.claude-acme vault='${HOME@R}'/brains/acme/vault$'
+
+env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
+exec brain path
+stdout '^'${HOME@R}'/brains/acme/vault$'
+env CLAUDE_CONFIG_DIR=
+
+cd $HOME
+! exec brain path
+stderr '^brain: no compartment active'
+
+# acme keeps its brain to its own profile (default_profile = "warn").
+cd $HOME/code/acme
+! exec brain path
+stderr '^brain: this folder belongs to compartment ''acme''.*start it with: brain run acme$'

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Stand-in for the Claude CLI in tests: records its arguments and environment and stays alive
+# like a session, unless CLAUDE_STUB_EXIT is set.
+printf "%s config=%s mark=%s\n" "$*" "${CLAUDE_CONFIG_DIR:-}" "${COMPARTMENT_MARK:-}" >>"$HOME/claude-calls.log"
+[[ -n "${CLAUDE_STUB_EXIT:-}" ]] && exit 0
+[[ -f "$HOME/show-trust" ]] && printf " Yes, I trust this folder\n"
+sleep 30

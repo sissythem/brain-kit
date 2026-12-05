@@ -1,0 +1,43 @@
+# The start hook prints the compartment's context: its name, top of mind, the latest session note,
+# the session id and the flow rules for its kind. It prints nothing outside compartments, and
+# says so when the vault cannot be reached.
+
+exec brain new acme --kind work
+exec sh -c 'printf "ship the invoice parser\n" >>"$HOME/brains/acme/vault/00-home/top-of-mind.md"'
+cp parser.md $HOME/brains/acme/vault/sessions/2026-01-02-parser.md
+
+env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
+stdin in.json
+exec brain hook session-start
+stdout '# Brain: acme'
+stdout 'ship the invoice parser'
+stdout 'parser done'
+stdout 'Session id: abc'
+stdout 'holds an employer''s work'
+stdout 'Never into a project compartment'
+stdout '\[/\]` in progress'
+
+# A profile without a manifest gets no context.
+mkdir $HOME/.claude
+env CLAUDE_CONFIG_DIR=$HOME/.claude
+stdin in.json
+exec brain hook session-start
+! stdout .
+
+# A vault that is not there is reported rather than loaded.
+mkdir $HOME/.claude-ghost
+envsubst ghost.toml
+cp ghost.toml $HOME/.claude-ghost/brain.toml
+env CLAUDE_CONFIG_DIR=$HOME/.claude-ghost
+stdin in.json
+exec brain hook session-start
+stdout 'vault not reachable'
+! stdout 'Top of mind'
+
+-- in.json --
+{"session_id":"abc","cwd":"/tmp/parser"}
+-- parser.md --
+# parser done
+-- ghost.toml --
+name = "ghost"
+vault = "$HOME/nowhere"

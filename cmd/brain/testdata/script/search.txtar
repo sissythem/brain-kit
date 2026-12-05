@@ -1,0 +1,25 @@
+# brain search --project narrows a search to one project's notes.
+
+exec brain new acme --kind work
+cp billing-retry.md $HOME/brains/acme/vault/knowledge/billing-retry.md
+cp search-retry.md $HOME/brains/acme/vault/knowledge/search-retry.md
+env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
+
+exec brain search --project billing retry
+stdout 'billing-retry\.md'
+! stdout 'search-retry\.md'
+
+exec brain search retry
+stdout 'billing-retry\.md'
+stdout 'search-retry\.md'
+
+-- billing-retry.md --
+---
+project: billing
+---
+# retry design
+-- search-retry.md --
+---
+project: search
+---
+# retry for search

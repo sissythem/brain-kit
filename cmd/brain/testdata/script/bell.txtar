@@ -1,0 +1,31 @@
+# The bell hooks rename the tmux session they run in, so they are tested with a stand-in tmux
+# whose session name lives in a file.
+
+mkdir bin
+cp tmux bin/tmux
+chmod 755 bin/tmux
+env PATH=$WORK/bin${:}$PATH
+cp session session-name
+env BELL_DIR=$WORK
+
+env TMUX=x
+exec brain hook bell-mark
+grep '^🔔 a-billing$' session-name
+exec brain hook bell-mark
+grep -count=1 a-billing renames
+exec brain hook bell-clear
+grep '^a-billing$' session-name
+
+# Outside tmux nothing is renamed.
+env TMUX=
+exec brain hook bell-mark
+grep -count=2 a-billing renames
+
+-- tmux --
+#!/bin/sh
+case "$1" in
+  display-message) cat "$BELL_DIR/session-name" ;;
+  rename-session) printf '%s\n' "$3" >"$BELL_DIR/session-name"; echo "$3" >>"$BELL_DIR/renames" ;;
+esac
+-- session --
+a-billing

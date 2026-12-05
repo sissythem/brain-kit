@@ -1,0 +1,35 @@
+# brain retire only shows its plan without --yes. With --yes it deletes the compartment, through
+# symlinks, and leaves other compartments alone. It refuses the default profile.
+
+mkdir $HOME/code/acme
+exec brain new acme --kind work --code-root $HOME/code/acme
+
+exec brain retire acme
+stdout ${HOME@R}'/\.claude-acme'
+stdout 'code/acme/\.envrc'
+exists $HOME/.claude-acme
+exists $HOME/brains/acme/vault
+exists $HOME/code/acme/.envrc
+
+# A compartment whose config dir and vault are links to another partition.
+mkdir $HOME/other-partition/config $HOME/other-partition/brain $HOME/brains
+symlink $HOME/.claude-side -> $HOME/other-partition/config
+symlink $HOME/brains/side -> $HOME/other-partition/brain
+exec brain new side --kind project
+exec brain retire side --yes
+! exec test -L $HOME/.claude-side
+! exists $HOME/other-partition/config
+! exists $HOME/other-partition/brain
+exists $HOME/brains/acme/vault
+exists $HOME/.claude-acme
+
+# The default profile is never retired, even when it holds a manifest.
+mkdir $HOME/.claude
+envsubst base.toml
+cp base.toml $HOME/.claude/brain.toml
+! exec brain retire base --yes
+exists $HOME/.claude
+
+-- base.toml --
+name = "base"
+vault = "$HOME/brains/base/vault"

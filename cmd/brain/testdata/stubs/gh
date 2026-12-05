@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stand-in for the GitHub CLI in tests: records its arguments.
+printf "%s\n" "$*" >>"$HOME/gh-calls.log"

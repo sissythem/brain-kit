@@ -1,0 +1,15 @@
+# brain run starts Claude with the compartment's profile and env file, for launchers that do not
+# read .envrc.
+
+exec brain new acme --kind work
+cp compartment.env $HOME/.claude-acme/compartment.env
+
+env CLAUDE_STUB_EXIT=1
+exec brain run acme --version
+grep '^--version config='${HOME@R}'/\.claude-acme mark=acme-identity$' $HOME/claude-calls.log
+
+! exec brain run nobody
+stderr 'no compartment named ''nobody'''
+
+-- compartment.env --
+export COMPARTMENT_MARK=acme-identity

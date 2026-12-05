@@ -1,0 +1,35 @@
+# A second compartment full of sentinels: none of them may reach the first one's context or
+# search results, while the second one's own context has them.
+
+mkdir $HOME/code/acme $HOME/code/hobby
+exec brain new acme --kind work --code-root $HOME/code/acme
+exec brain new hobby --kind project --code-root $HOME/code/hobby
+exec sh -c 'printf -- "- [ ] SENTINEL-TODAY\n" >>"$HOME/brains/hobby/vault/00-home/top-of-mind.md"'
+cp session.md $HOME/brains/hobby/vault/sessions/2099-01-01-parser.md
+cp knowledge.md $HOME/brains/hobby/vault/knowledge/parser.md
+# acme has a note of its own about the parser, so its search has something to return.
+cp acme-parser.md $HOME/brains/acme/vault/knowledge/parser.md
+
+env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
+stdin in.json
+exec brain hook session-start
+stdout '# Brain: acme'
+! stdout SENTINEL
+exec brain search parser 50
+stdout 'brains/acme'
+! stdout 'brains/hobby'
+
+env CLAUDE_CONFIG_DIR=$HOME/.claude-hobby
+stdin in.json
+exec brain hook session-start
+stdout SENTINEL-TODAY
+stdout 'Never into a work compartment'
+
+-- in.json --
+{"session_id":"abc","cwd":"/tmp/parser"}
+-- session.md --
+# SENTINEL-SESSION parser
+-- knowledge.md --
+SENTINEL-KNOWLEDGE parser
+-- acme-parser.md --
+# acme parser notes

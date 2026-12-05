@@ -1,0 +1,79 @@
+# brain guard gives a profile that is not a compartment (~/.claude, used by the desktop app) the
+# brain hooks. Its sessions then load a compartment by folder when the compartment allows it, and
+# are warned in the folders of one that keeps its brain to its own profile.
+
+mkdir $HOME/code/acme/src $HOME/code/hobby/game $HOME/.claude
+exec brain new acme --kind work --code-root $HOME/code/acme
+exec brain new hobby --kind project --code-root $HOME/code/hobby
+grep '^default_profile = "warn"$' $HOME/.claude-hobby/brain.toml
+exec sh -c 'printf -- "- [ ] SENTINEL-TODAY\n" >>"$HOME/brains/hobby/vault/00-home/top-of-mind.md"'
+envsubst in-acme.json in-hobby-vault.json in-home.json in-game.json in-hobby.json
+
+# The hooks and the shared skills are installed once; kind-specific skills are not.
+exec brain guard $HOME/.claude
+hookgroups $HOME/.claude/settings.json SessionStart 1
+exec brain guard $HOME/.claude
+hookgroups $HOME/.claude/settings.json SessionStart 1
+exec test -L $HOME/.claude/skills/brain-persist
+! exists $HOME/.claude/skills/brain-standup
+
+# A compartment's own profile is not a guard.
+! exec brain guard $HOME/.claude-acme
+
+# In a guarded compartment's code root or vault, the session is warned and loads nothing.
+env CLAUDE_CONFIG_DIR=$HOME/.claude
+stdin in-acme.json
+exec brain hook session-start
+stdout 'folder of the ''acme'' compartment'
+! stdout 'Top of mind'
+stdin in-hobby-vault.json
+exec brain hook session-start
+stdout '''hobby'' compartment'
+stdin in-home.json
+exec brain hook session-start
+! stdout .
+
+# Code roots are added, not replaced, and hobby now allows loading by folder.
+env CLAUDE_CONFIG_DIR=
+exec brain new hobby --default-profile load --code-root $HOME/code/other
+grep '^code_roots = \["'${HOME@R}'/code/hobby", "'${HOME@R}'/code/other"\]$' $HOME/.claude-hobby/brain.toml
+
+env CLAUDE_CONFIG_DIR=$HOME/.claude
+stdin in-game.json
+exec brain hook session-start
+stdout 'SENTINEL-TODAY'
+stdout 'Loaded because this session started in a folder'
+
+# brain path follows the folder as the hook does.
+cd $HOME/code/hobby/game
+exec brain path
+stdout '^'${HOME@R}'/brains/hobby/vault$'
+cd $HOME/code/acme
+! exec brain path
+cd $WORK
+
+# The end hook snapshots the vault of the folder's compartment.
+cp desktop.md $HOME/brains/hobby/vault/knowledge/desktop.md
+stdin in-game.json
+exec brain hook session-end
+exec git -C $HOME/brains/hobby/vault status --porcelain
+! stdout .
+
+# A compartment's own profile still loads its own brain in another compartment's folder.
+env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
+stdin in-hobby.json
+exec brain hook session-start
+stdout '# Brain: acme'
+
+-- in-acme.json --
+{"session_id":"abc","cwd":"$HOME/code/acme/src"}
+-- in-hobby-vault.json --
+{"session_id":"abc","cwd":"$HOME/brains/hobby/vault"}
+-- in-home.json --
+{"session_id":"abc","cwd":"$HOME"}
+-- in-game.json --
+{"session_id":"abc","cwd":"$HOME/code/hobby/game"}
+-- in-hobby.json --
+{"session_id":"abc","cwd":"$HOME/code/hobby"}
+-- desktop.md --
+from the desktop

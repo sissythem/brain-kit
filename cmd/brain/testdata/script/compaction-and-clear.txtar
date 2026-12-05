@@ -1,0 +1,45 @@
+# After a compaction the start hook prints this session's own note whole, so the work continues
+# from the note. After /clear it prints the note changed last, which in pr mode is on the newest
+# session branch.
+
+exec brain new acme --kind work
+env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
+mkdir $HOME/brains/acme/vault/sessions/2026/01
+cp own.md $HOME/brains/acme/vault/sessions/2026/01/2026-01-01-own.md
+# Longer than the 60 lines a startup prints of the latest note.
+exec sh -c 'for i in $(seq 1 80); do echo "line $i"; done >>"$1"; echo "own note tail" >>"$1"' sh $HOME/brains/acme/vault/sessions/2026/01/2026-01-01-own.md
+cp later.md $HOME/brains/acme/vault/sessions/2026/01/2026-01-03-other.md
+# Both notes can land in the same clock tick: make the order of changes explicit.
+exec touch -t 202601010000 $HOME/brains/acme/vault/sessions/2026/01/2026-01-01-own.md
+
+stdin in-compact.json
+exec brain hook session-start
+stdout 'own note tail'
+stdout 'Write the session down as you go'
+
+stdin in-clear.json
+exec brain hook session-start
+stdout 'a later note'
+
+# In pr mode the cleared session's note is on its branch, not in the working tree.
+exec sed -i.bak 's/^sync = .*/sync = "pr"/' $HOME/.claude-acme/brain.toml
+cp cleared.md $HOME/brains/acme/vault/sessions/2026/01/2026-01-04-cleared.md
+exec brain hook session-end
+! exists $HOME/brains/acme/vault/sessions/2026/01/2026-01-04-cleared.md
+stdin in-clear.json
+exec brain hook session-start
+stdout 'cleared work'
+
+-- in-compact.json --
+{"session_id":"abc","cwd":"/tmp/parser","source":"compact"}
+-- in-clear.json --
+{"session_id":"abc","cwd":"/tmp/parser","source":"clear"}
+-- own.md --
+---
+session_id: abc
+---
+# own note
+-- later.md --
+# a later note
+-- cleared.md --
+# cleared work

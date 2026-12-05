@@ -1,0 +1,37 @@
+# In pr mode the end hook commits each session on a branch of its own, pushes it and opens a pull
+# request, leaving main alone. The start hook lists pending branches and deletes merged ones.
+
+exec brain new acme --kind work --sync pr
+exec git init -q --bare -b main $HOME/remote.git
+exec git -C $HOME/brains/acme/vault remote add origin $HOME/remote.git
+exec git -C $HOME/brains/acme/vault push -q -u origin main
+env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
+
+cp note.md $HOME/brains/acme/vault/knowledge/proposed.md
+exec brain hook session-end
+exec git -C $HOME/brains/acme/vault for-each-ref --format=%(refname:short) refs/heads/brain/session-*
+stdout '^brain/session-'
+cp stdout branch.txt
+exec sh -c 'b=$(cat branch.txt); git -C "$HOME/remote.git" cat-file -e "$b:knowledge/proposed.md"'
+! exec git -C $HOME/remote.git cat-file -e main:knowledge/proposed.md
+exec sh -c 'grep -q -- "pr create --base main --head $(cat branch.txt)" "$HOME/gh-calls.log"'
+exec git -C $HOME/brains/acme/vault symbolic-ref --short HEAD
+stdout '^main$'
+
+# The pending branch is listed at start.
+stdin in.json
+exec brain hook session-start
+cp stdout start.txt
+exec sh -c 'grep -qF "$(cat branch.txt)" start.txt'
+
+# Once merged and deleted on the remote, the start hook deletes it locally.
+exec sh -c 'git -C "$HOME/remote.git" branch -q -D "$(cat branch.txt)"'
+stdin in.json
+exec brain hook session-start
+exec git -C $HOME/brains/acme/vault for-each-ref refs/heads/brain/
+! stdout .
+
+-- in.json --
+{"session_id":"abc","cwd":"/tmp/parser"}
+-- note.md --
+proposed

@@ -1,0 +1,57 @@
+# brain new creates a whole compartment. It refuses options that would break one, and then
+# creates nothing.
+
+mkdir $HOME/code/acme
+
+# A new compartment needs a known kind.
+! exec brain new acme
+stderr 'needs --kind'
+! exec brain new acme --kind hobby
+stderr 'kind must be one of'
+! exists $HOME/.claude-acme
+
+exec brain new acme --kind work --code-root $HOME/code/acme
+
+# The vault: skeleton, projects registry, inbox, and a git repository.
+exists $HOME/brains/acme/vault/00-home/top-of-mind.md
+exists $HOME/brains/acme/vault/00-home/projects.md
+exists $HOME/brains/acme/vault/inbox
+exists $HOME/brains/acme/vault/.git
+
+# The manifest.
+grep '^name = "acme"$' $HOME/.claude-acme/brain.toml
+grep '^kind = "work"$' $HOME/.claude-acme/brain.toml
+grep '^sync = "push"$' $HOME/.claude-acme/brain.toml
+
+# The profile: skills, instructions and the start hook, run after /clear and compaction too.
+exists $HOME/.claude-acme/skills/brain-persist/SKILL.md
+grep '^## Brain' $HOME/.claude-acme/CLAUDE.md
+hookgroups $HOME/.claude-acme/settings.json SessionStart 1
+grep '"matcher": "startup\|resume\|clear\|compact"' $HOME/.claude-acme/settings.json
+grep '/brain\\" hook session-start"' $HOME/.claude-acme/settings.json
+
+# The code root's .envrc selects the profile and loads its env file.
+grep 'CLAUDE_CONFIG_DIR="\$HOME/\.claude-acme"' $HOME/code/acme/.envrc
+grep 'source "\$HOME/\.claude-acme/compartment\.env"' $HOME/code/acme/.envrc
+
+# A config directory that .envrc cannot hold safely is refused, and nothing is created.
+! exec brain new dollar --kind work --config-dir $HOME/${$}x
+stderr '--config-dir must not contain'
+! exists $HOME/${$}x
+
+# brain.toml holds any path, so a code root with a colon is kept as written.
+mkdir $HOME/code/a:b
+exec brain new colon --kind work --code-root $HOME/code/a:b
+grep 'code/a:b' $HOME/.claude-colon/brain.toml
+
+# A tmux prefix that overlaps another compartment's is refused, since workers are found by it.
+! exec brain new art --kind personal
+stderr 'tmux prefix ''a-'' overlaps ''a-'' of compartment ''acme'''
+! exists $HOME/.claude-art
+! exec brain new art --kind personal --tmux-prefix a-r-
+! exists $HOME/.claude-art
+exec brain new art --kind personal --tmux-prefix r-
+grep '^tmux_prefix = "r-"$' $HOME/.claude-art/brain.toml
+
+# Re-running an existing compartment is not refused over its own prefix.
+exec brain new acme

@@ -1,0 +1,40 @@
+# The end hook commits the vault and pushes it to its remote; the start hook pulls from the
+# remote, and still starts the session when the remote cannot be reached.
+
+exec brain new acme --kind work
+exec sh -c 'printf "ship the invoice parser\n" >>"$HOME/brains/acme/vault/00-home/top-of-mind.md"'
+env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
+
+# A snapshot without a remote.
+exec brain hook session-end
+exec git -C $HOME/brains/acme/vault status --porcelain
+! stdout .
+
+# A push to the remote.
+exec git init -q --bare -b main $HOME/remote.git
+exec git -C $HOME/brains/acme/vault remote add origin $HOME/remote.git
+exec git -C $HOME/brains/acme/vault push -q -u origin main
+cp note.md $HOME/brains/acme/vault/knowledge/pushed.md
+exec brain hook session-end
+exec git -C $HOME/remote.git cat-file -e main:knowledge/pushed.md
+
+# A pull of what another machine pushed.
+exec git clone -q $HOME/remote.git $HOME/elsewhere
+exec sh -c 'printf "from the other machine\n" >>"$HOME/elsewhere/00-home/top-of-mind.md"'
+exec git -C $HOME/elsewhere commit -q -am 'other machine'
+exec git -C $HOME/elsewhere push -q
+stdin in.json
+exec brain hook session-start
+stdout 'from the other machine'
+
+# An unreachable remote: the context still loads, with a warning that it may be stale.
+mv $HOME/remote.git $HOME/remote.gone
+stdin in.json
+exec brain hook session-start
+stdout 'ship the invoice parser'
+stdout 'could not be updated'
+
+-- in.json --
+{"session_id":"abc","cwd":"/tmp/parser"}
+-- note.md --
+note

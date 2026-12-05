@@ -1,0 +1,18 @@
+# The kind decides which skills a compartment gets, and changing the kind relinks them.
+
+exec brain new acme --kind work
+exec test -L $HOME/.claude-acme/skills/brain-standup
+exec test -L $HOME/.claude-acme/skills/brain-sync-meetings
+exec test -L $HOME/.claude-acme/skills/brain-status
+! exists $HOME/.claude-acme/skills/brain-pm-tech-lead
+
+exec brain new acme --kind personal
+grep '^kind = "personal"$' $HOME/.claude-acme/brain.toml
+! exists $HOME/.claude-acme/skills/brain-standup
+exec test -L $HOME/.claude-acme/skills/brain-pm-tech-lead
+exec test -L $HOME/.claude-acme/skills/brain-status
+
+exec brain new acme --kind work
+grep '^kind = "work"$' $HOME/.claude-acme/brain.toml
+grep -count=1 '^kind = ' $HOME/.claude-acme/brain.toml
+exec test -L $HOME/.claude-acme/skills/brain-standup

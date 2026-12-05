@@ -1,0 +1,48 @@
+# Re-running brain new repairs a compartment without duplicating anything, keeps hooks it did
+# not write, keeps the user's edits to the brain section of CLAUDE.md, and fills settings a
+# manifest leaves out.
+
+mkdir $HOME/code/acme
+
+exec brain new acme --kind work --code-root $HOME/code/acme
+exec brain new acme --code-root $HOME/code/acme
+
+hookgroups $HOME/.claude-acme/settings.json SessionStart 1
+hookgroups $HOME/.claude-acme/settings.json SessionEnd 1
+hookgroups $HOME/.claude-acme/settings.json Stop 2
+grep 'echo foreign' $HOME/.claude-acme/settings.json
+grep -count=1 '^## Brain' $HOME/.claude-acme/CLAUDE.md
+
+# A brain section the user has edited is kept as it is.
+cp edited-claude.md $HOME/.claude-acme/CLAUDE.md
+exec brain new acme --code-root $HOME/code/acme
+cmp $HOME/.claude-acme/CLAUDE.md edited-claude.md
+
+# A manifest without a kind or default profile: brain new adds them and keeps the rest.
+envsubst home/.claude-side/brain.toml
+exec brain new side --kind personal --default-profile load
+grep '^kind = "personal"$' $HOME/.claude-side/brain.toml
+grep '^default_profile = "load"$' $HOME/.claude-side/brain.toml
+grep '^tmux_prefix = "s-"$' $HOME/.claude-side/brain.toml
+
+# A setting that is present is replaced, not duplicated.
+exec brain new side --kind project
+grep -count=1 '^kind = ' $HOME/.claude-side/brain.toml
+grep '^kind = "project"$' $HOME/.claude-side/brain.toml
+
+-- home/.claude-acme/settings.json --
+{
+  "hooks": {
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "echo foreign"}]}
+    ]
+  }
+}
+-- edited-claude.md --
+## Brain
+
+- My own rule about this profile.
+-- home/.claude-side/brain.toml --
+name = "side"
+vault = "$HOME/brains/side/vault"
+tmux_prefix = "s-"

@@ -1,0 +1,51 @@
+# A worker is a Claude session in tmux, started from a brief in the vault. brain worker list reads
+# its state from tmux: working, waiting when belled, needs-trust at the folder-trust question, and
+# gone when the session has ended. Every tmux command here talks to the script's private server.
+
+mkdir $HOME/code/acme
+exec brain new acme --kind work --code-root $HOME/code/acme
+env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
+
+! exec brain worker start parser
+stderr 'workers/parser\.md'
+
+mkdir $HOME/brains/acme/vault/workers
+cp parser.md $HOME/brains/acme/vault/workers/parser.md
+exec brain worker start parser --dir $HOME/code/acme
+waitfor $HOME/claude-calls.log '--session-id .*workers/parser\.md'
+exec tmux has-session -t =a-parser
+exec brain worker list
+stdout 'parser .*working'
+
+exec tmux rename-session -t =a-parser '🔔 a-parser'
+exec brain worker list
+stdout 'parser .*waiting'
+
+exec tmux kill-session -t '=🔔 a-parser'
+exec brain worker list
+stdout 'parser .*gone'
+
+# Revive resumes the same conversation.
+exec brain worker revive
+waitfor $HOME/claude-calls.log '--resume '
+exec tmux has-session -t =a-parser
+exec brain worker stop parser
+! exec tmux has-session -t =a-parser
+exists $HOME/brains/acme/vault/workers/parser.md
+
+# A worker stopped at the folder-trust question says so, and peek shows its terminal.
+cp parser.md $HOME/show-trust
+cp fresh.md $HOME/brains/acme/vault/workers/fresh.md
+exec brain worker start fresh --dir $HOME/code/acme
+waitfor $HOME/claude-calls.log 'workers/fresh\.md'
+exec brain worker list
+stdout 'fresh .*needs-trust'
+exec brain worker peek fresh
+stdout 'trust this folder'
+exec brain worker stop fresh
+! exec tmux has-session -t =a-fresh
+
+-- parser.md --
+# parser brief
+-- fresh.md --
+# brief
