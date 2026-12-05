@@ -1,0 +1,26 @@
+# Keeps the Go modules and the GitHub Actions in .github/workflows up to date. Updates come once a
+# week and are grouped per ecosystem, so each week brings at most one pull request for each, with
+# conventional-commit titles (chore(deps): and ci(deps):) to match the rest of the history.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      go-modules:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+      include: scope

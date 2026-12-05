@@ -1,0 +1,42 @@
+# Vets, tests and lints the Go code on Linux and macOS, the two platforms brain-kit supports.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # The Go tests include the end-to-end scripts in cmd/brain/testdata/script, which run the real
+  # binary with git, tmux and the shell tools of each platform, so they run on both.
+  go:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # The worker tests start real tmux sessions, each test or script on a tmux server of its own.
+      - name: Install tmux
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            sudo apt-get update -q && sudo apt-get install -y -q tmux
+          else
+            brew install tmux
+          fi
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+      - uses: golangci/golangci-lint-action@v9
+        if: runner.os == 'Linux'
+        with:
+          version: v2.15.0
+
