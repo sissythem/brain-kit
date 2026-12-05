@@ -1,0 +1,4 @@
+*.swp
+.build/
+# GoReleaser writes its builds here.
+dist/
