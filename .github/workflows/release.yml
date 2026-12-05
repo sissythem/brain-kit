@@ -1,0 +1,29 @@
+# Publishes a release when a v* tag is pushed: GoReleaser builds the binaries and the .rpm and
+# Arch Linux packages and attaches them with their checksums and a changelog to a GitHub release.
+# It is meant for the public repository, since only there can people download the release files.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # The full history, so GoReleaser finds the previous tag and writes the changelog from it.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.20.4
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

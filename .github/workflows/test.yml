@@ -1,4 +1,5 @@
-# Vets, tests and lints the Go code on Linux and macOS, the two platforms brain-kit supports.
+# Vets, tests and lints the Go code on Linux and macOS, the two platforms brain-kit supports, and
+# proves the GoReleaser config with a snapshot build that publishes nothing.
 name: test
 
 on:
@@ -40,3 +41,65 @@ jobs:
         with:
           version: v2.15.0
 
+  goreleaser:
+    runs-on: ubuntu-latest
+    steps:
+      # The full history, so the snapshot finds the latest tag as a release would.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # The same version as release.yml, so a config that passes here works when tagged.
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.20.4
+          args: check
+      # --snapshot builds every archive and package and the checksums into dist/ and skips
+      # publishing, so it needs no token.
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.20.4
+          args: release --snapshot --clean
+      # GoReleaser writes a package even when it is missing a file or a dependency, so this
+      # opens one of each and checks what dnf and pacman would install.
+      - name: Install rpm and zstd
+        run: sudo apt-get update -q && sudo apt-get install -y -q rpm zstd
+      - name: Check the release files
+        run: |
+          set -euo pipefail
+          shopt -s failglob
+          # failglob stops the step if an archive or package for any platform is missing.
+          archives=(dist/brain-kit_*_{linux,darwin}_{amd64,arm64}.tar.gz)
+          rpms=(dist/brain-kit_*_linux_{amd64,arm64}.rpm)
+          pkgs=(dist/brain-kit_*_linux_{amd64,arm64}.pkg.tar.zst)
+          rpm_file=$(compgen -G 'dist/brain-kit_*_linux_amd64.rpm')
+          pkg_file=$(compgen -G 'dist/brain-kit_*_linux_amd64.pkg.tar.zst')
+          printf '%s\n' "${archives[@]}" "${rpms[@]}" "${pkgs[@]}"
+          # Every file in the release, archives and packages alike, has a line in checksums.txt.
+          for f in "${archives[@]}" "${rpms[@]}" "${pkgs[@]}"; do
+            grep -q " ${f#dist/}\$" dist/checksums.txt
+          done
+          (cd dist && sha256sum -c checksums.txt)
+
+          echo "== $rpm_file"
+          rpm -qpR "$rpm_file" | tee requires.txt
+          rpm -qp --recommends "$rpm_file" | tee recommends.txt
+          rpm -qpl "$rpm_file" | tee files.txt
+          grep -qx 'git' requires.txt
+          grep -qx 'tmux' requires.txt
+          grep -qx 'direnv' recommends.txt
+          grep -qx '/usr/bin/brain' files.txt
+          grep -qx '/usr/share/licenses/brain-kit/LICENSE' files.txt
+          grep -qx '/usr/share/doc/brain-kit/README.md' files.txt
+
+          echo "== $pkg_file"
+          tar --zstd -xOf "$pkg_file" .PKGINFO | tee pkginfo.txt
+          tar --zstd -tf "$pkg_file" | tee files.txt
+          grep -qx 'depend = git' pkginfo.txt
+          grep -qx 'depend = tmux' pkginfo.txt
+          grep -q '^optdepend = direnv: ' pkginfo.txt
+          grep -qE '^(\./)?usr/bin/brain$' files.txt
+          grep -qE '^(\./)?usr/share/licenses/brain-kit/LICENSE$' files.txt
+          grep -qE '^(\./)?usr/share/doc/brain-kit/README.md$' files.txt

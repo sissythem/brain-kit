@@ -1,0 +1,83 @@
+# Builds the brain binary for Linux and macOS, packs each build with the licence and README,
+# makes .rpm and Arch Linux packages for Linux, and attaches them with checksums and a changelog
+# to a GitHub release. Nothing is published anywhere else. The release workflow runs it on a v*
+# tag; CI runs `goreleaser check` and a snapshot build on every pull request.
+version: 2
+
+project_name: brain-kit
+
+builds:
+  - id: brain
+    main: ./cmd/brain
+    binary: brain
+    # A static binary runs on any Linux and needs no C toolchain to cross-compile.
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Tag }}
+    # The commit's time, so the same tag always builds the same files.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    files:
+      - LICENSE
+      - README.md
+
+# Packages for dnf (Fedora) and pacman (Arch Linux, EndeavourOS), attached to the release next
+# to the archives. Their names follow the archives': brain-kit_<version>_linux_<arch>.rpm and
+# .pkg.tar.zst.
+nfpms:
+  - package_name: brain-kit
+    formats: [rpm, archlinux]
+    homepage: https://github.com/sissythem/brain-kit
+    description: Long-term memory for Claude Code, kept in separate compartments
+    maintainer: sissythem <25408256+sissythem@users.noreply.github.com>
+    license: MIT
+    bindir: /usr/bin
+    dependencies:
+      - git
+      - tmux
+    # direnv picks the profile in each code folder, but brain runs without it, so it is a weak
+    # dependency: dnf installs a Recommends by default and pacman lists an optdepend after the
+    # install. pacman shows the text after the colon, which an rpm Recommends cannot carry.
+    recommends:
+      - direnv
+    overrides:
+      archlinux:
+        recommends:
+          - "direnv: picks the Claude Code profile in each code folder"
+    contents:
+      - src: LICENSE
+        dst: /usr/share/licenses/brain-kit/LICENSE
+      - src: README.md
+        dst: /usr/share/doc/brain-kit/README.md
+    # The commit's time, as for the binaries, so the same tag always builds the same packages.
+    mtime: "{{ .CommitDate }}"
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  use: git
+  sort: asc
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\(.+\))??!?:.+$'
+      order: 0
+    - title: Fixes
+      regexp: '^.*?fix(\(.+\))??!?:.+$'
+      order: 1
+    - title: Other changes
+      order: 999
+  filters:
+    # Dependency updates, CI, test and docs changes do not change what a user runs.
+    exclude:
+      - '^.*?(chore|ci|test|docs)(\(.+\))??!?:.+$'
