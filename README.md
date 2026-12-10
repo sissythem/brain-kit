@@ -171,6 +171,7 @@ brain retire <name> [--yes]          # prints the plan; deletes only with --yes
 | Skill | Use |
 |---|---|
 | `brain-persist`, `brain-orient`, `brain-status` | write the session down; load more history; a quick "where am I" |
+| `brain-handoff` | move material between compartments, or post it for you, as an audited draft in `outbox/`; file what arrives in `inbox/` |
 | `brain-plan-day`, `brain-plan-week` | pick today's few actions; review the week and set two or three goals |
 | `brain-dispatch`, `brain-collect`, `brain-monitor`, `brain-revive-workers` | run one Claude session per task in tmux, check its work, bring it back after a reboot |
 | `brain-pm-tech-lead` (project, personal) | a project manager and a tech lead session that coordinate workers, for work where a mistake is cheap |

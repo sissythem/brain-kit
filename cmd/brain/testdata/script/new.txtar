@@ -12,10 +12,11 @@ stderr 'kind must be one of'
 
 exec brain new acme --kind work --code-root $HOME/code/acme
 
-# The vault: skeleton, projects registry, inbox, and a git repository.
+# The vault: skeleton, projects registry, inbox, outbox, and a git repository.
 exists $HOME/brains/acme/vault/00-home/top-of-mind.md
 exists $HOME/brains/acme/vault/00-home/projects.md
 exists $HOME/brains/acme/vault/inbox
+exists $HOME/brains/acme/vault/outbox
 exists $HOME/brains/acme/vault/.git
 
 # The manifest.

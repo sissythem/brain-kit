@@ -26,7 +26,11 @@ A vault holds:
 - `workers/`: one brief per worker session
 - `meetings/YYYY/MM/`: meeting notes and transcripts
 - `diary/YYYY/`: what shipped each day
-- `inbox/`: anything not filed yet
+- `inbox/`: anything not filed yet, including what another compartment handed over
+- `outbox/`: drafts waiting for the user: material for another compartment, or something to post
+  or send on the user's behalf (the `brain-handoff` skill)
+
+The session start lists what waits in `inbox/` and `outbox/`.
 
 The manifest is TOML, with a comment above each setting. `brain new` sets the kind, the default
 profile and the code folders; edit the other settings by hand. brain-kit reads it without running

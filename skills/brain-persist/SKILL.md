@@ -80,7 +80,9 @@ notes mislead agents more than missing ones.
 
 Material that came from another compartment follows the flow rules in the session-start
 context. In particular, anything taken from a work compartment into a personal one is
-rewritten for the outside and marked `source: <compartment> (sanitised)`.
+rewritten for the outside and marked `source: <compartment> (sanitised)`. Material arrives and
+leaves through `inbox/` and `outbox/`, never by writing straight into another vault: the
+`brain-handoff` skill stages, audits and files it.
 
 ## 5. Backlog
 
