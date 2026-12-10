@@ -1,6 +1,6 @@
 // Package vault works with a compartment's vault: syncing it with its git remote, the session
-// branches proposed as pull requests, and its session notes. Talking to the remote is never fatal,
-// so a session can start and end offline.
+// branches proposed as pull requests, its session notes, and what waits in its inbox and outbox.
+// Talking to the remote is never fatal, so a session can start and end offline.
 package vault
 
 import (

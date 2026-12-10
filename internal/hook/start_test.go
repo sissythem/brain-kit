@@ -106,3 +106,38 @@ func TestFirstLines(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionStartListsTheInboxAndWhatWaitsInTheOutbox(t *testing.T) {
+	home, codeRoot := newHome(t)
+	vault := filepath.Join(home, "brains", "acme", "vault")
+	files := map[string]string{
+		"inbox/.gitkeep":                "",
+		"inbox/guidance-from-home.md":   "# Guidance\n",
+		"outbox/.gitkeep":               "",
+		"outbox/agents-for-home.md":     "---\nto: home\nstatus: ready\n---\n",
+		"outbox/old-handoff-to-home.md": "---\nto: home\nstatus: sent\n---\n",
+	}
+	for path, content := range files {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(vault, path)), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(vault, path), []byte(content), 0o600))
+	}
+	var out bytes.Buffer
+
+	err := SessionStart(context.Background(), startEnv(home, codeRoot), strings.NewReader(`{"cwd":"`+codeRoot+`"}`), &out)
+
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "## Inbox: not filed yet\n\n- inbox/guidance-from-home.md\n")
+	assert.Contains(t, out.String(), "## Outbox: waiting for the user\n\n- outbox/agents-for-home.md (to home, ready)\n")
+	assert.NotContains(t, out.String(), "old-handoff-to-home")
+}
+
+func TestSessionStartWithEmptyMailFoldersPrintsNoMailSections(t *testing.T) {
+	home, codeRoot := newHome(t)
+	var out bytes.Buffer
+
+	err := SessionStart(context.Background(), startEnv(home, codeRoot), strings.NewReader(`{"cwd":"`+codeRoot+`"}`), &out)
+
+	require.NoError(t, err)
+	assert.NotContains(t, out.String(), "## Inbox")
+	assert.NotContains(t, out.String(), "## Outbox")
+}

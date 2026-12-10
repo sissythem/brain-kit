@@ -75,6 +75,13 @@ The rules themselves are in the [README](../README.md#flow-rules). The reasoning
 - **Material reaches the personal compartment through the user**, never by a session reading
   another compartment's vault. The user is the only path between compartments, so every move is
   a decision someone made.
+- **Moves go through an outbox and an inbox.** A session stages what should leave as a draft in
+  its own `outbox/`, a reviewer that did not write it checks the draft against the flow rules and
+  a checklist (allowed destination, nothing barred, every statement traceable to a source), and
+  it leaves only on the user's word, into the destination's `inbox/`. Agents running in
+  production are guarded the same way: drafts and a checklist at the exit rather than a direct
+  "send". The session start lists both folders, so a hand-over is not lost when nobody remembers
+  it.
 - **The rules are printed at every session start** by the session-start hook, worded for the
   compartment's kind, rather than written into each profile's `CLAUDE.md`. An update to
   brain-kit then rewords them for every compartment at once, and editing a profile's

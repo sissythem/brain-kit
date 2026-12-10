@@ -13,6 +13,7 @@ func TestAssetsHoldTheSkillsAndTheVaultTemplate(t *testing.T) {
 		"templates/CLAUDE.brain.md",
 		"templates/vault/00-home/top-of-mind.md",
 		"templates/vault/inbox/.gitkeep",
+		"templates/vault/outbox/.gitkeep",
 	} {
 		_, err := fs.Stat(Assets, path)
 

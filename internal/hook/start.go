@@ -90,6 +90,7 @@ func (s startContext) fresh(ctx context.Context, searcher search.Searcher) error
 		func() error { return s.pull(ctx) },
 		func() error { return s.pendingProposals(ctx) },
 		s.topOfMind,
+		s.mail,
 		func() error { return s.previousSession(ctx) },
 		func() error { return s.relatedNotes(ctx, searcher) },
 		s.rules,
@@ -152,6 +153,34 @@ func (s startContext) topOfMind() error {
 		return err
 	}
 	s.printf("## Top of mind\n\n%s\n", content)
+	return nil
+}
+
+// mail lists what waits in the inbox to be filed and in the outbox for the user, so neither
+// depends on someone remembering it. Empty folders print nothing.
+func (s startContext) mail() error {
+	inbox, err := s.vault.InboxItems()
+	if err != nil {
+		return err
+	}
+	if len(inbox) > 0 {
+		s.printf("## Inbox: not filed yet\n\n")
+		for _, item := range inbox {
+			s.printf("- inbox/%s\n", item)
+		}
+		s.printf("\nFile these with the `brain-handoff` skill when the user asks or the session has room.\n\n")
+	}
+	outbox, err := s.vault.OutboxItems()
+	if err != nil {
+		return err
+	}
+	if len(outbox) > 0 {
+		s.printf("## Outbox: waiting for the user\n\n")
+		for _, item := range outbox {
+			s.printf("- outbox/%s (to %s, %s)\n", item.Name, orUnknown(item.To), orUnknown(item.Status))
+		}
+		s.printf("\nNothing here leaves without the user; see the `brain-handoff` skill.\n\n")
+	}
 	return nil
 }
 
@@ -288,6 +317,14 @@ func firstLines(path string, n int) (string, error) {
 		}
 	}
 	return head.String(), nil
+}
+
+// orUnknown stands in for a frontmatter value that is missing.
+func orUnknown(value string) string {
+	if value == "" {
+		return "unknown"
+	}
+	return value
 }
 
 func runSteps(steps []func() error) error {

@@ -56,6 +56,7 @@ func TestNewCreatesACompartment(t *testing.T) {
 	assert.Equal(t, "a-", manifest.TmuxPrefix)
 	assert.FileExists(t, filepath.Join(vault, "00-home", "top-of-mind.md"))
 	assert.DirExists(t, filepath.Join(vault, "inbox"))
+	assert.DirExists(t, filepath.Join(vault, "outbox"))
 	log, err := exec.Command("git", "-C", vault, "log", "--format=%s").Output()
 	require.NoError(t, err)
 	assert.Equal(t, "chore: create acme vault\n", string(log))
