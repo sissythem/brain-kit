@@ -48,6 +48,11 @@ func TestInstallHooksInAProfileWithoutSettings(t *testing.T) {
 	assert.Equal(t, []string{`"` + binary + `" hook bell-clear`}, commands(t, configDir, "UserPromptSubmit"))
 	start := readSettings(t, configDir)["hooks"].(map[string]any)["SessionStart"].([]any)[0].(map[string]any)
 	assert.Equal(t, "startup|resume|clear|compact", start["matcher"])
+	assert.Equal(t, []string{`"` + binary + `" hook vault-claim`}, commands(t, configDir, "PreToolUse"))
+	assert.Equal(t, []string{`"` + binary + `" hook vault-claim`}, commands(t, configDir, "PostToolUse"))
+	hooks := readSettings(t, configDir)["hooks"].(map[string]any)
+	assert.Equal(t, "Bash", hooks["PreToolUse"].([]any)[0].(map[string]any)["matcher"])
+	assert.Equal(t, "Write|Edit|MultiEdit|NotebookEdit|Bash", hooks["PostToolUse"].([]any)[0].(map[string]any)["matcher"])
 }
 
 func TestInstallHooksReplacesAnEarlierBinaryPathAndKeepsOthers(t *testing.T) {
@@ -70,7 +75,7 @@ func TestInstallHooksReplacesAnEarlierBinaryPathAndKeepsOthers(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"echo foreign", `"` + binary + `" hook bell-mark`}, commands(t, configDir, "Stop"))
-	assert.Equal(t, []string{"guard.sh"}, commands(t, configDir, "PreToolUse"))
+	assert.Equal(t, []string{"guard.sh", `"` + binary + `" hook vault-claim`}, commands(t, configDir, "PreToolUse"))
 	settings := readSettings(t, configDir)
 	assert.Equal(t, "opus", settings["model"])
 	assert.NotNil(t, settings["permissions"])

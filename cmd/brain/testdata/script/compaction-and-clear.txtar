@@ -21,11 +21,13 @@ stdin in-clear.json
 exec brain hook session-start
 stdout 'a later note'
 
-# In pr mode the cleared session's note is on its branch, not in the working tree.
+# In pr mode the cleared session's note is proposed on its branch and stays in the working tree.
 exec sed -i.bak 's/^sync = .*/sync = "pr"/' $HOME/.claude-acme/brain.toml
 cp cleared.md $HOME/brains/acme/vault/sessions/2026/01/2026-01-04-cleared.md
 exec brain hook session-end
-! exists $HOME/brains/acme/vault/sessions/2026/01/2026-01-04-cleared.md
+exists $HOME/brains/acme/vault/sessions/2026/01/2026-01-04-cleared.md
+exec sh -c 'git -C $HOME/brains/acme/vault for-each-ref --format="%(refname:short)" "refs/heads/brain/session-*" | while read b; do git -C $HOME/brains/acme/vault cat-file -e "$b:sessions/2026/01/2026-01-04-cleared.md" && echo onbranch; done'
+stdout onbranch
 stdin in-clear.json
 exec brain hook session-start
 stdout 'cleared work'

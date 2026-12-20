@@ -83,9 +83,14 @@ writing them in the wrong place.
 - **During.** The `brain-persist` skill keeps one session note current after each piece of work,
   so the conversation can be cleared at any time. After `/clear` the start hook prints the
   previous session's note in full; after a compaction, the current session's own note.
-- **End.** The hook commits the vault, pushes it and refreshes the search index. With
-  `sync = "pr"` in `brain.toml` it opens one pull request per session instead, for vaults you
-  want to review before they change.
+- **End.** The hook commits the files this session changed, pushes them and refreshes the search
+  index. With `sync = "pr"` in `brain.toml` it opens one pull request per session instead, for
+  vaults you want to review before they change, and leaves the working tree as it was.
+- **Several sessions at once.** A tool hook claims each vault file a session writes, with a file
+  tool or a shell command, so each session's end commits only its own files and never sweeps up
+  another's unfinished work. A file two sessions both changed goes with whichever ends first.
+  Changes nobody claimed, such as edits made in another editor, are committed by a session that
+  ends while no other session is live.
 
 ### 3. Flow rules decide where content may go
 
@@ -247,7 +252,7 @@ internal/
   compartment/      brain.toml manifest, finding the active compartment, Claude settings
   flow/             flow rules per kind, printed at session start
   frontmatter/      note frontmatter parsing
-  hook/             session start and end, and a waiting mark on the tmux session name
+  hook/             session start and end, vault-file claims, and a waiting mark on tmux
   provision/        brain new: .envrc, guard hooks, CLAUDE.md, settings, skill links
   retire/           planning and carrying out the removal of a compartment
   search/           qmd search with a grep fallback

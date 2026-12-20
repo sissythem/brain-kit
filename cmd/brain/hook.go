@@ -16,6 +16,7 @@ var hooks = map[string]command{
 	"bell-mark":     runBellMark,
 	"session-end":   runSessionEnd,
 	"session-start": runSessionStart,
+	"vault-claim":   runVaultClaim,
 }
 
 // runHook runs one hook. A hook never fails the session: its error is printed to stderr and the
@@ -58,6 +59,16 @@ func runSessionEnd(ctx context.Context, _ []string, _, stderr io.Writer) error {
 		return err
 	}
 	return hook.SessionEnd(ctx, env, os.Stdin, stderr)
+}
+
+// runVaultClaim records the vault files a tool call changes as the session's own, reading Claude
+// Code's input on stdin.
+func runVaultClaim(ctx context.Context, _ []string, _, _ io.Writer) error {
+	env, err := hookEnv()
+	if err != nil {
+		return err
+	}
+	return hook.ClaimVaultWrites(ctx, env, os.Stdin)
 }
 
 // hookEnv reads what the session hooks need from the environment and the working directory.

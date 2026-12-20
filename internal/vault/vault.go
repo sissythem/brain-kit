@@ -62,9 +62,63 @@ func (v Vault) Pull(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, remoteTimeout)
 	defer cancel()
+	if _, err := v.git(ctx, "fetch", "--quiet", "--prune"); err != nil {
+		return err
+	}
+	if err := v.dropUpstreamCopies(ctx); err != nil {
+		return err
+	}
 	if _, err := v.git(ctx, "pull", "--quiet", "--prune", "--rebase", "--autostash"); err != nil {
 		_, _ = v.git(context.WithoutCancel(ctx), "rebase", "--abort")
 		return err
+	}
+	return nil
+}
+
+// dropUpstreamCopies undoes local changes the upstream branch already holds, so the pull can bring
+// them in as commits. A session's end proposes its files without committing them on the vault's
+// branch, so once the pull request is merged the working tree holds the same files uncommitted, and
+// git refuses to pull over an untracked file even when it is identical. Only a file whose content
+// is exactly what the upstream has is touched; any other local change is left for the pull's
+// autostash.
+func (v Vault) dropUpstreamCopies(ctx context.Context) error {
+	upstream, err := v.git(ctx, "rev-parse", "--quiet", "--verify", "@{upstream}")
+	if err != nil {
+		return nil // no upstream branch: nothing will be pulled
+	}
+	upstream = strings.TrimSpace(upstream)
+	out, err := v.git(ctx, "diff", "--name-only", "-z", "--no-renames", "HEAD", upstream)
+	if err != nil {
+		return err
+	}
+	local, err := v.changedFileState(ctx)
+	if err != nil {
+		return err
+	}
+	for path := range strings.SplitSeq(out, "\x00") {
+		mine, changed := local[path]
+		if path == "" || !changed {
+			continue
+		}
+		theirs, err := v.git(ctx, "rev-parse", "--quiet", "--verify", upstream+":"+path)
+		theirs = strings.TrimSpace(theirs)
+		if err != nil {
+			theirs = deleted
+		}
+		if mine != theirs {
+			continue
+		}
+		if _, inHead := v.git(ctx, "rev-parse", "--quiet", "--verify", "HEAD:"+path); inHead == nil {
+			_, err = v.git(ctx, "--literal-pathspecs", "checkout", "HEAD", "--", path)
+		} else {
+			_, err = v.git(ctx, "--literal-pathspecs", "rm", "-q", "--cached", "--ignore-unmatch", "--", path)
+			if err == nil {
+				err = os.Remove(filepath.Join(v.dir, path))
+			}
+		}
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -130,8 +184,16 @@ func (v Vault) hasRemote(ctx context.Context) (bool, error) {
 
 // git runs git in the vault and returns its output. A failure carries git's own message.
 func (v Vault) git(ctx context.Context, args ...string) (string, error) {
+	return v.gitWith(ctx, nil, args...)
+}
+
+// gitWith runs git in the vault with env added to its environment.
+func (v Vault) gitWith(ctx context.Context, env []string, args ...string) (string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", v.dir}, args...)...)
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))

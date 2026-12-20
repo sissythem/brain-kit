@@ -51,5 +51,5 @@ func TestSessionEndReportsAFailureAndCarriesOn(t *testing.T) {
 	err := SessionEnd(context.Background(), startEnv(home, codeRoot), strings.NewReader(`{"cwd":"`+codeRoot+`"}`), &notices)
 
 	require.NoError(t, err)
-	assert.Contains(t, notices.String(), "brain: git add")
+	assert.Contains(t, notices.String(), "brain: git status")
 }

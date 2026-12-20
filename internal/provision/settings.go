@@ -27,11 +27,17 @@ var brainHooks = []hookEntry{
 	{event: "Notification", name: "bell-mark", timeout: 5},
 	{event: "Stop", name: "bell-mark", timeout: 5},
 	{event: "UserPromptSubmit", name: "bell-clear", timeout: 5},
+	{event: "PreToolUse", matcher: "Bash", name: "vault-claim", timeout: 5},
+	{event: "PostToolUse", matcher: claimedTools, name: "vault-claim", timeout: 5},
 }
+
+// claimedTools are the tools whose vault writes a session claims as its own: the file tools, and
+// the shell, compared before and after.
+const claimedTools = "Write|Edit|MultiEdit|NotebookEdit|Bash"
 
 // ourCommand matches a hook command brain-kit wrote: the binary's `hook` subcommands, whatever
 // path the binary had when the hook was written.
-var ourCommand = regexp.MustCompile(`\shook (session-start|session-end|bell-mark|bell-clear)$`)
+var ourCommand = regexp.MustCompile(`\shook (session-start|session-end|bell-mark|bell-clear|vault-claim)$`)
 
 // InstallHooks adds brain-kit's hooks to configDir/settings.json, run by the binary at binary.
 // Earlier copies of brain-kit's hooks are replaced; every other hook and setting is kept, in the
@@ -46,7 +52,7 @@ func InstallHooks(configDir, binary string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	for _, event := range []string{"SessionStart", "SessionEnd", "Notification", "Stop", "UserPromptSubmit"} {
+	for _, event := range []string{"SessionStart", "SessionEnd", "Notification", "Stop", "UserPromptSubmit", "PreToolUse", "PostToolUse"} {
 		if err := replaceOurs(&hooks, event, binary); err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}

@@ -56,7 +56,7 @@ func TestSnapshotCommitsChangesWithTheDate(t *testing.T) {
 	vault := newVault(t)
 	write(t, vault, "knowledge/retry.md", "note\n")
 
-	err := New(vault).WithClock(fixedClock).Snapshot(context.Background())
+	err := New(vault).WithClock(fixedClock).Snapshot(context.Background(), "s1")
 
 	require.NoError(t, err)
 	assert.Empty(t, run(t, vault, "status", "--porcelain"))
@@ -67,7 +67,7 @@ func TestSnapshotWithoutChangesCommitsNothing(t *testing.T) {
 	vault := newVault(t)
 	before := run(t, vault, "rev-parse", "HEAD")
 
-	err := New(vault).Snapshot(context.Background())
+	err := New(vault).Snapshot(context.Background(), "s1")
 
 	require.NoError(t, err)
 	assert.Equal(t, before, run(t, vault, "rev-parse", "HEAD"))
@@ -78,7 +78,7 @@ func TestPushSendsCommitsToTheRemote(t *testing.T) {
 	withRemote(t, vault)
 	write(t, vault, "knowledge/retry.md", "note\n")
 	v := New(vault)
-	require.NoError(t, v.Snapshot(context.Background()))
+	require.NoError(t, v.Snapshot(context.Background(), "s1"))
 
 	err := v.Push(context.Background())
 
@@ -105,15 +105,17 @@ func TestProposeCommitsOnASessionBranchAndOpensAPullRequest(t *testing.T) {
 	withRemote(t, vault)
 	calls := stubGH(t, false)
 	write(t, vault, "knowledge/retry.md", "proposed\n")
-	branch := SessionBranchPrefix + "20261204-173005"
+	branch := SessionBranchPrefix + "20261204-173005-s1"
 
-	err := New(vault).WithClock(fixedClock).Propose(context.Background())
+	err := New(vault).WithClock(fixedClock).Propose(context.Background(), "s1")
 
 	require.NoError(t, err)
 	assert.Equal(t, "main\n", run(t, vault, "symbolic-ref", "--short", "HEAD"))
 	assert.Equal(t, "docs: session notes 2026-12-04 17:30\n", run(t, vault, "log", "-1", "--format=%s", branch))
 	assert.Contains(t, run(t, vault, "ls-remote", "origin"), "refs/heads/"+branch)
-	assert.NoFileExists(t, filepath.Join(vault, "knowledge/retry.md"), "the change lives on the branch, not on main")
+	assert.FileExists(t, filepath.Join(vault, "knowledge/retry.md"), "the working tree is left alone")
+	assert.Equal(t, "proposed\n", run(t, vault, "show", branch+":knowledge/retry.md"))
+	assert.Equal(t, run(t, vault, "rev-parse", "main~0"), run(t, vault, "rev-parse", "HEAD"), "main does not move")
 	recorded, err := os.ReadFile(calls)
 	require.NoError(t, err)
 	assert.Equal(t, "pr create --base main --head "+branch+" --fill\n", string(recorded))
@@ -123,7 +125,7 @@ func TestProposeWithoutChangesCreatesNoBranch(t *testing.T) {
 	vault := newVault(t)
 	calls := stubGH(t, false)
 
-	err := New(vault).Propose(context.Background())
+	err := New(vault).Propose(context.Background(), "s1")
 
 	require.NoError(t, err)
 	pending, err := New(vault).PendingProposals(context.Background())
@@ -152,11 +154,11 @@ func TestProposeKeepsTheCommitWhenItCannotShareIt(t *testing.T) {
 			tt.setUp(t, vault)
 			write(t, vault, "knowledge/retry.md", "proposed\n")
 
-			err := New(vault).WithClock(fixedClock).Propose(context.Background())
+			err := New(vault).WithClock(fixedClock).Propose(context.Background(), "s1")
 
 			assert.ErrorContains(t, err, tt.wantErr)
 			assert.Equal(t, "main\n", run(t, vault, "symbolic-ref", "--short", "HEAD"))
-			assert.True(t, strings.Contains(run(t, vault, "branch"), SessionBranchPrefix+"20261204-173005"))
+			assert.True(t, strings.Contains(run(t, vault, "branch"), SessionBranchPrefix+"20261204-173005-s1"))
 		})
 	}
 }
