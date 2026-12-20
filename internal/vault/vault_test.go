@@ -109,7 +109,7 @@ func TestPullFromAnUnreachableRemoteFails(t *testing.T) {
 
 	err := New(vault).Pull(context.Background())
 
-	assert.ErrorContains(t, err, "git pull")
+	assert.ErrorContains(t, err, "git fetch")
 }
 
 func TestPullThatConflictsLeavesTheVaultAsItWas(t *testing.T) {

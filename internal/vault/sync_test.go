@@ -105,7 +105,7 @@ func TestProposeCommitsOnASessionBranchAndOpensAPullRequest(t *testing.T) {
 	withRemote(t, vault)
 	calls := stubGH(t, false)
 	write(t, vault, "knowledge/retry.md", "proposed\n")
-	branch := SessionBranchPrefix + "20261204-173005"
+	branch := SessionBranchPrefix + "20261204-173005-s1"
 
 	err := New(vault).WithClock(fixedClock).Propose(context.Background(), "s1")
 
@@ -158,7 +158,7 @@ func TestProposeKeepsTheCommitWhenItCannotShareIt(t *testing.T) {
 
 			assert.ErrorContains(t, err, tt.wantErr)
 			assert.Equal(t, "main\n", run(t, vault, "symbolic-ref", "--short", "HEAD"))
-			assert.True(t, strings.Contains(run(t, vault, "branch"), SessionBranchPrefix+"20261204-173005"))
+			assert.True(t, strings.Contains(run(t, vault, "branch"), SessionBranchPrefix+"20261204-173005-s1"))
 		})
 	}
 }

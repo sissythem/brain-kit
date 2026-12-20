@@ -16,6 +16,7 @@ type toolInput struct {
 	Cwd       string `json:"cwd"`
 	Event     string `json:"hook_event_name"`
 	ToolName  string `json:"tool_name"`
+	ToolUseID string `json:"tool_use_id"`
 	ToolInput struct {
 		FilePath     string `json:"file_path"`
 		NotebookPath string `json:"notebook_path"`
@@ -52,9 +53,9 @@ func ClaimVaultWrites(ctx context.Context, env Env, stdin io.Reader) error {
 	}
 	switch {
 	case input.ToolName == "Bash" && input.Event == "PreToolUse":
-		return v.RecordBeforeShell(ctx, input.SessionID)
+		return v.RecordBeforeShell(ctx, input.SessionID, input.ToolUseID)
 	case input.ToolName == "Bash" && input.Event == "PostToolUse":
-		return v.ClaimShellChanges(ctx, input.SessionID)
+		return v.ClaimShellChanges(ctx, input.SessionID, input.ToolUseID)
 	case input.Event == "PostToolUse":
 		return v.Claim(ctx, input.SessionID, nonEmpty(input.ToolInput.FilePath, input.ToolInput.NotebookPath)...)
 	}

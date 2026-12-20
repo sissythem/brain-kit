@@ -46,7 +46,7 @@ func TestProposeLeavesTheWorkingTreeAndOtherSessionsAlone(t *testing.T) {
 
 	require.NoError(t, v.Propose(ctx, "me"))
 
-	branch := SessionBranchPrefix + "20261204-173005"
+	branch := SessionBranchPrefix + "20261204-173005-me"
 	assert.Equal(t, "M\t00-home/top-of-mind.md\n", committedFiles(t, vault, branch))
 	assert.Equal(t, head, run(t, vault, "rev-parse", "HEAD"), "main does not move")
 	assert.Equal(t, " M 00-home/top-of-mind.md\n?? sessions/theirs.md\n",
@@ -120,11 +120,11 @@ func TestShellChangesAreClaimedButEarlierOnesAreNot(t *testing.T) {
 	ctx := context.Background()
 	write(t, vault, "sessions/theirs.md", "written before the command\n")
 	write(t, vault, "00-home/top-of-mind.md", "# Top of mind\n\n- theirs\n")
-	require.NoError(t, v.RecordBeforeShell(ctx, "me"))
+	require.NoError(t, v.RecordBeforeShell(ctx, "me", "tool-1"))
 	write(t, vault, "sessions/mine.md", "written by the command\n")
 	write(t, vault, "00-home/top-of-mind.md", "# Top of mind\n\n- theirs\n- mine\n")
 
-	require.NoError(t, v.ClaimShellChanges(ctx, "me"))
+	require.NoError(t, v.ClaimShellChanges(ctx, "me", "tool-1"))
 
 	claims, err := v.allClaims(ctx)
 	require.NoError(t, err)
@@ -158,4 +158,185 @@ func TestClaimRefusesASessionIDThatLeavesTheClaimsFolder(t *testing.T) {
 
 func countLines(s string) int {
 	return len(nonEmptyLines(s))
+}
+
+func TestPullAfterTheProposalIsMergedBringsTheNoteInCleanly(t *testing.T) {
+	vault := newVault(t)
+	other := withRemote(t, vault)
+	stubGH(t, false)
+	ctx := context.Background()
+	v := New(vault).WithClock(fixedClock)
+	write(t, vault, "sessions/note.md", "note\n")
+	require.NoError(t, v.Claim(ctx, "me", "sessions/note.md"))
+	require.NoError(t, v.Propose(ctx, "me"))
+	branch := SessionBranchPrefix + "20261204-173005-me"
+	// The pull request is merged on the remote and its branch deleted.
+	run(t, other, "fetch", "-q", "origin", branch)
+	run(t, other, "merge", "-q", "--squash", "FETCH_HEAD")
+	run(t, other, "commit", "-q", "-m", "merge")
+	run(t, other, "push", "-q", "origin", "main", ":"+branch)
+
+	require.NoError(t, v.Pull(ctx))
+
+	assert.Equal(t, "note\n", run(t, vault, "show", "HEAD:sessions/note.md"))
+	assert.Empty(t, run(t, vault, "status", "--porcelain"))
+}
+
+func TestPullKeepsALocalChangeTheUpstreamDoesNotHold(t *testing.T) {
+	vault := newVault(t)
+	other := withRemote(t, vault)
+	write(t, other, "sessions/remote.md", "remote\n")
+	run(t, other, "add", "-A")
+	run(t, other, "commit", "-q", "-m", "remote")
+	run(t, other, "push", "-q")
+	write(t, vault, "sessions/remote.md", "different\n")
+
+	err := New(vault).Pull(context.Background())
+
+	require.Error(t, err, "git refuses to overwrite a different untracked file")
+	assert.Equal(t, "different\n", readFile(t, filepath.Join(vault, "sessions/remote.md")), "and it is never deleted")
+}
+
+func TestAStaleClaimNoLongerHoldsItsFilesBack(t *testing.T) {
+	vault := newVault(t)
+	ctx := context.Background()
+	write(t, vault, "sessions/crashed.md", "crashed\n")
+	require.NoError(t, New(vault).Claim(ctx, "crashed", "sessions/crashed.md"))
+	claims, err := New(vault).claimsFile(ctx, "crashed", "")
+	require.NoError(t, err)
+	old := time.Now().Add(-2 * liveClaimAge)
+	require.NoError(t, os.Chtimes(claims, old, old))
+
+	require.NoError(t, New(vault).Snapshot(ctx, "me"))
+
+	assert.Equal(t, "A\tsessions/crashed.md\n", committedFiles(t, vault, "HEAD"))
+}
+
+func TestAProposalThatCannotBeSharedStillReleasesTheClaims(t *testing.T) {
+	vault := newVault(t)
+	stubGH(t, false) // no remote: the push fails
+	ctx := context.Background()
+	write(t, vault, "sessions/note.md", "note\n")
+	v := New(vault)
+	require.NoError(t, v.Claim(ctx, "me", "sessions/note.md"))
+
+	err := v.Propose(ctx, "me")
+
+	assert.ErrorContains(t, err, "not pushed")
+	claims, err := v.allClaims(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, claims, "the commit is on a branch, so the claims are done")
+}
+
+func TestShellCommandsRunningAtOnceAreBothClaimed(t *testing.T) {
+	vault := newVault(t)
+	v := New(vault)
+	ctx := context.Background()
+	require.NoError(t, v.RecordBeforeShell(ctx, "me", "a"))
+	require.NoError(t, v.RecordBeforeShell(ctx, "me", "b"))
+	write(t, vault, "sessions/a.md", "a\n")
+	require.NoError(t, v.ClaimShellChanges(ctx, "me", "a"))
+	write(t, vault, "sessions/b.md", "b\n")
+
+	require.NoError(t, v.ClaimShellChanges(ctx, "me", "b"))
+
+	claims, err := v.allClaims(ctx)
+	require.NoError(t, err)
+	require.Len(t, claims, 1)
+	assert.ElementsMatch(t, []string{"sessions/a.md", "sessions/b.md"}, claims[0].paths)
+}
+
+func TestAShellCommandDoesNotClaimAFileAnotherSessionClaimedWhileItRan(t *testing.T) {
+	vault := newVault(t)
+	v := New(vault)
+	ctx := context.Background()
+	require.NoError(t, v.RecordBeforeShell(ctx, "me", "long"))
+	before, err := v.beforeFile(ctx, "me", "long")
+	require.NoError(t, err)
+	earlier := time.Now().Add(-time.Minute)
+	require.NoError(t, os.Chtimes(before, earlier, earlier))
+	theirs := write(t, vault, "sessions/theirs.md", "theirs\n")
+	require.NoError(t, v.Claim(ctx, "them", theirs))
+
+	require.NoError(t, v.ClaimShellChanges(ctx, "me", "long"))
+
+	claims, err := v.allClaims(ctx)
+	require.NoError(t, err)
+	for _, c := range claims {
+		if c.session == "me" {
+			assert.NotContains(t, c.paths, "sessions/theirs.md")
+		}
+	}
+}
+
+func TestEditingAProposedNoteAddsToItsPullRequest(t *testing.T) {
+	vault := newVault(t)
+	withRemote(t, vault)
+	calls := stubGH(t, false)
+	ctx := context.Background()
+	write(t, vault, "sessions/note.md", "first\n")
+	require.NoError(t, New(vault).Claim(ctx, "me", "sessions/note.md"))
+	require.NoError(t, New(vault).WithClock(fixedClock).Propose(ctx, "me"))
+	write(t, vault, "sessions/note.md", "first\nsecond\n")
+	require.NoError(t, New(vault).Claim(ctx, "cleared", "sessions/note.md"))
+
+	require.NoError(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }).Propose(ctx, "cleared"))
+
+	branch := SessionBranchPrefix + "20261204-173005-me"
+	pending, err := New(vault).PendingProposals(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{branch}, pending)
+	assert.Equal(t, "first\nsecond\n", run(t, vault, "show", "origin/"+branch+":sessions/note.md"), "pushed to the open pull request")
+	recorded, err := os.ReadFile(calls)
+	require.NoError(t, err)
+	assert.Equal(t, 1, countLines(string(recorded)), "no second pull request")
+}
+
+func TestAFileNamedLikeAPatternCommitsOnlyItself(t *testing.T) {
+	vault := newVault(t)
+	v := New(vault)
+	ctx := context.Background()
+	write(t, vault, "sessions/n*.md", "star\n")
+	write(t, vault, "sessions/n1.md", "theirs\n")
+	require.NoError(t, v.Claim(ctx, "me", "sessions/n*.md"))
+	require.NoError(t, v.Claim(ctx, "them", "sessions/n1.md"))
+
+	require.NoError(t, v.Snapshot(ctx, "me"))
+
+	assert.Equal(t, "A\tsessions/n*.md\n", committedFiles(t, vault, "HEAD"))
+}
+
+func TestANestedRepositoryDoesNotStopTheVaultBeingCommitted(t *testing.T) {
+	vault := newVault(t)
+	v := New(vault)
+	ctx := context.Background()
+	run(t, vault, "init", "-q", filepath.Join(vault, "clone"))
+	note := write(t, vault, "sessions/mine.md", "mine\n")
+	require.NoError(t, v.Claim(ctx, "me", note))
+
+	require.NoError(t, v.Snapshot(ctx, "me"))
+
+	assert.Equal(t, "A\tsessions/mine.md\n", committedFiles(t, vault, "HEAD"))
+}
+
+func TestAProposedSymlinkIsNotProposedAgain(t *testing.T) {
+	vault := newVault(t)
+	withRemote(t, vault)
+	calls := stubGH(t, false)
+	ctx := context.Background()
+	require.NoError(t, os.Symlink("../00-home/top-of-mind.md", filepath.Join(vault, "sessions-link.md")))
+	require.NoError(t, New(vault).WithClock(fixedClock).Propose(ctx, "first"))
+
+	require.NoError(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }).Propose(ctx, "second"))
+
+	recorded, err := os.ReadFile(calls)
+	require.NoError(t, err)
+	assert.Equal(t, 1, countLines(string(recorded)))
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return string(data)
 }

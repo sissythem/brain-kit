@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -51,13 +52,14 @@ func (v Vault) Claim(ctx context.Context, sessionID string, paths ...string) err
 
 // RecordBeforeShell remembers what every changed file in the vault holds before a shell command
 // runs, so ClaimShellChanges can claim what the command changed. A shell command names no files,
-// so comparing the vault before and after it is the only way to know what it wrote.
-func (v Vault) RecordBeforeShell(ctx context.Context, sessionID string) error {
+// so comparing the vault before and after it is the only way to know what it wrote. toolUseID
+// keeps the records of shell commands that run at the same time apart.
+func (v Vault) RecordBeforeShell(ctx context.Context, sessionID, toolUseID string) error {
 	state, err := v.changedFileState(ctx)
 	if err != nil {
 		return err
 	}
-	file, err := v.claimsFile(ctx, sessionID, ".before")
+	file, err := v.beforeFile(ctx, sessionID, toolUseID)
 	if err != nil {
 		return err
 	}
@@ -71,11 +73,19 @@ func (v Vault) RecordBeforeShell(ctx context.Context, sessionID string) error {
 	return os.WriteFile(file, data, 0o600)
 }
 
-// ClaimShellChanges claims every file whose content differs from what RecordBeforeShell saw. A
-// file another session writes while the command runs is claimed too; that rare case costs only
-// that the file is committed by whichever session ends first.
-func (v Vault) ClaimShellChanges(ctx context.Context, sessionID string) error {
-	file, err := v.claimsFile(ctx, sessionID, ".before")
+// ClaimShellChanges claims every file whose content differs from what RecordBeforeShell saw for
+// the same tool use, leaving out files another session claimed while the command ran. A file
+// another session writes during the command with a shell command of its own is still claimed by
+// both; it goes with whichever session ends first.
+func (v Vault) ClaimShellChanges(ctx context.Context, sessionID, toolUseID string) error {
+	file, err := v.beforeFile(ctx, sessionID, toolUseID)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -105,23 +115,57 @@ func (v Vault) ClaimShellChanges(ctx context.Context, sessionID string) error {
 			changed = append(changed, path) // changed back to what is committed
 		}
 	}
+	claims, err := v.allClaims(ctx)
+	if err != nil {
+		return err
+	}
+	claimedMeanwhile := map[string]bool{}
+	for _, c := range claims {
+		if c.session != sessionID && !c.modified.Before(info.ModTime()) {
+			for _, path := range c.paths {
+				claimedMeanwhile[path] = true
+			}
+		}
+	}
+	changed = slices.DeleteFunc(changed, func(path string) bool { return claimedMeanwhile[path] })
 	slices.Sort(changed)
 	return errors.Join(v.Claim(ctx, sessionID, changed...), os.Remove(file))
 }
 
-// Release forgets sessionID's claims, once what it claimed is committed.
+// Release forgets sessionID's claims and shell records, once what it claimed is committed. A
+// session without an id has none.
 func (v Vault) Release(ctx context.Context, sessionID string) error {
+	if sessionID == "" {
+		return nil
+	}
+	file, err := v.claimsFile(ctx, sessionID, "")
+	if err != nil {
+		return err
+	}
+	records, err := filepath.Glob(file + beforeSuffix + "*")
+	if err != nil {
+		return err
+	}
 	var errs []error
-	for _, suffix := range []string{"", ".before"} {
-		file, err := v.claimsFile(ctx, sessionID, suffix)
-		if err != nil {
-			return err
-		}
-		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	for _, f := range append(records, file) {
+		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// beforeSuffix ends the name of a record RecordBeforeShell keeps beside a session's claims.
+const beforeSuffix = ".before-"
+
+func (v Vault) beforeFile(ctx context.Context, sessionID, toolUseID string) (string, error) {
+	if toolUseID == "" {
+		toolUseID = "shell"
+	}
+	if strings.ContainsAny(toolUseID, `/\`) || strings.HasPrefix(toolUseID, ".") {
+		return "", fmt.Errorf("tool use id %q cannot name a file", toolUseID)
+	}
+	return v.claimsFile(ctx, sessionID, beforeSuffix+toolUseID)
 }
 
 // sessionChanges returns the changed files sessionID should commit: those it claimed, and,
@@ -142,9 +186,10 @@ func (v Vault) sessionChanges(ctx context.Context, sessionID string) ([]string, 
 		if c.session == sessionID {
 			continue
 		}
-		if v.now().Sub(c.modified) < liveClaimAge {
-			othersLive = true
+		if v.now().Sub(c.modified) >= liveClaimAge {
+			continue // a session that stopped without ending: its files are anyone's now
 		}
+		othersLive = true
 		for _, path := range c.paths {
 			claimedByOthers[path] = true
 		}
@@ -214,16 +259,31 @@ func (v Vault) changedFileState(ctx context.Context) (map[string]string, error) 
 			continue
 		}
 		path := entry[3:]
-		if _, err := os.Lstat(filepath.Join(v.dir, path)); err != nil {
-			state[path] = deleted
-			continue
+		if strings.HasSuffix(path, "/") {
+			continue // a nested repository: git does not track inside it, so neither do claims
 		}
-		present = append(present, path)
+		info, err := os.Lstat(filepath.Join(v.dir, path))
+		switch {
+		case err != nil:
+			state[path] = deleted
+		case info.Mode()&fs.ModeSymlink != 0:
+			// git stores a link's target text, not what it points at.
+			hash, err := v.hashLink(ctx, path)
+			if err != nil {
+				return nil, err
+			}
+			state[path] = hash
+		default:
+			present = append(present, path)
+		}
 	}
 	if len(present) == 0 {
 		return state, nil
 	}
 	hashes, err := v.git(ctx, append([]string{"hash-object", "--"}, present...)...)
+	if err == nil && len(nonEmptyLines(hashes)) != len(present) {
+		err = fmt.Errorf("git hash-object returned %d ids for %d files", len(nonEmptyLines(hashes)), len(present))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -231,6 +291,20 @@ func (v Vault) changedFileState(ctx context.Context) (map[string]string, error) 
 		state[present[i]] = hash
 	}
 	return state, nil
+}
+
+func (v Vault) hashLink(ctx context.Context, path string) (string, error) {
+	target, err := os.Readlink(filepath.Join(v.dir, path))
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, "git", "-C", v.dir, "hash-object", "-t", "blob", "--stdin")
+	cmd.Stdin = strings.NewReader(target)
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git hash-object for link %s: %w", path, err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // sessionClaims is what one session's claims file holds.
@@ -254,7 +328,7 @@ func (v Vault) allClaims(ctx context.Context) ([]sessionClaims, error) {
 	}
 	var claims []sessionClaims
 	for _, entry := range entries {
-		if entry.IsDir() || strings.HasSuffix(entry.Name(), ".before") {
+		if entry.IsDir() || strings.Contains(entry.Name(), beforeSuffix) {
 			continue
 		}
 		info, err := entry.Info()
@@ -265,7 +339,8 @@ func (v Vault) allClaims(ctx context.Context) ([]sessionClaims, error) {
 		if err != nil {
 			return nil, err
 		}
-		claims = append(claims, sessionClaims{session: entry.Name(), paths: paths, modified: info.ModTime()})
+		slices.Sort(paths)
+		claims = append(claims, sessionClaims{session: entry.Name(), paths: slices.Compact(paths), modified: info.ModTime()})
 	}
 	return claims, nil
 }

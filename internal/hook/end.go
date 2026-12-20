@@ -29,17 +29,11 @@ func SessionEnd(ctx context.Context, env Env, stdin io.Reader, notices io.Writer
 	if !v.Available() {
 		return nil
 	}
-	var commitErr error
 	if session.Sync == compartment.SyncPR {
-		commitErr = v.Propose(ctx, input.SessionID)
-		notify(notices, commitErr)
+		notify(notices, v.Propose(ctx, input.SessionID))
 	} else {
-		commitErr = v.Snapshot(ctx, input.SessionID)
-		notify(notices, commitErr)
+		notify(notices, v.Snapshot(ctx, input.SessionID))
 		notify(notices, v.Push(ctx))
-	}
-	if commitErr == nil && input.SessionID != "" {
-		notify(notices, v.Release(ctx, input.SessionID))
 	}
 	notify(notices, env.NewSearcher(session.Manifest).Reindex(ctx))
 	return nil
