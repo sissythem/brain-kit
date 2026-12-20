@@ -1,11 +1,23 @@
+<div align="center">
+
 # brain-kit
 
-Long-term memory for Claude Code, kept in separate compartments: one for an employer's work, one
-for a side project, one for the rest of your life. Each compartment has its own Claude profile,
-its own notes vault in git, and rules about what may move to the others.
+**Long-term memory for Claude Code, kept in separate compartments.**
 
-brain-kit is the engine: a `brain` command, Claude Code hooks and a set of skills. It never holds
-notes. Notes live in each compartment's vault.
+One compartment for an employer's work, one for a side project, one for the rest of your life:<br/>
+each with its own Claude profile, its own notes vault in git, and rules about what may move to the others.
+
+[![test](https://github.com/sissythem/brain-kit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/sissythem/brain-kit/actions/workflows/test.yml)
+[![Release](https://img.shields.io/github/v/release/sissythem/brain-kit)](https://github.com/sissythem/brain-kit/releases)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![Go 1.25+](https://img.shields.io/github/go-mod/go-version/sissythem/brain-kit?label=go)](go.mod)
+[![golangci-lint](https://img.shields.io/badge/lint-golangci--lint-00ADD8?logo=go)](https://golangci-lint.run/)
+[![GoReleaser](https://img.shields.io/badge/release-GoReleaser-00ADD8)](https://goreleaser.com/)
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-yellow.svg)](https://www.conventionalcommits.org)
+
+</div>
+
+---
 
 ## Why
 
@@ -16,13 +28,41 @@ works. The next session, or a fresh one after `/clear`, carries on from the note
 However, one vault for everything means a session on a side project can read notes about an
 employer's customers, and a session at work can pick up a side project's ideas. Tags or folders
 inside one vault do not stop that: one missed tag, or one direct read, shows a session
-everything. Therefore brain-kit keeps the compartments physically apart (separate config
-directories, git repositories and search indexes) and tells every session, at start, which way
-content may move.
+everything. brain-kit therefore keeps the compartments physically apart:
+
+- **Separate everything.** Each compartment has its own config directory, git repository and
+  search index, so a session in one has nothing of the others loaded.
+- **Picked by folder.** `direnv` chooses the compartment from the folder you start Claude in.
+- **Told the rules.** Every session learns at start which way content may move, and moves it only
+  when you ask.
+
+brain-kit is the engine: a `brain` command, Claude Code hooks and a set of skills. It never holds
+notes. Notes live in each compartment's vault.
+
+```mermaid
+flowchart LR
+  subgraph engine[brain-kit]
+    B[brain CLI<br/>hooks + skills]
+  end
+  subgraph W[work: acme]
+    WC[~/.claude-acme] --- WV[(acme vault)]
+  end
+  subgraph P[project: side]
+    PC[~/.claude-side] --- PV[(side vault)]
+  end
+  subgraph H[personal: me]
+    HC[~/.claude-me] --- HV[(me vault)]
+  end
+  B --> W & P & H
+  W -- sanitised, on request --> H
+  P -- on request --> H
+  H -- named item only --> W & P
+  W x--x P
+```
 
 ## How it works
 
-A **compartment** is one Claude config directory plus one vault:
+### 1. A compartment is a profile plus a vault
 
 | Piece | Default location | Shared between machines |
 |---|---|---|
@@ -36,18 +76,18 @@ A config directory without a `brain.toml` is not a compartment: the hooks load n
 skills stop when `brain path` fails, so a mistake leaves a session without its notes rather than
 writing them in the wrong place.
 
-Over a session:
+### 2. A session reads, writes as it goes, and syncs at the end
 
-- **Start**: the hook pulls the vault and prints the compartment's top of mind, the latest
+- **Start.** The hook pulls the vault and prints the compartment's top of mind, the latest
   session note, notes related to the current folder, the brain rules and the flow rules below.
-- **During**: the `brain-persist` skill keeps one session note current after each piece of work,
+- **During.** The `brain-persist` skill keeps one session note current after each piece of work,
   so the conversation can be cleared at any time. After `/clear` the start hook prints the
   previous session's note in full; after a compaction, the current session's own note.
-- **End**: the hook commits the vault, pushes it and refreshes the search index. With
+- **End.** The hook commits the vault, pushes it and refreshes the search index. With
   `sync = "pr"` in `brain.toml` it opens one pull request per session instead, for vaults you
   want to review before they change.
 
-### Flow rules
+### 3. Flow rules decide where content may go
 
 Each compartment has a **kind**, which decides the skills it gets and where its content may go.
 Content moves only in these directions, and only when you ask for that item:
@@ -62,9 +102,14 @@ Content moves only in these directions, and only when you ask for that item:
 customer or colleague names, internal tool or repository names, or unreleased plans. Work and
 project never meet, so an employer's intellectual property and a side project's do not mix.
 
-### What a session sees
+Material leaves a compartment through its `outbox/` and arrives in another's `inbox/`. The
+`brain-handoff` skill stages each item as a draft, audits it against a checklist, and lets it go
+only on your word.
 
-The start of a session in a work compartment called `acme`, shortened (the content is invented):
+## What a session sees
+
+The start of a session in a work compartment called `acme`, shortened (the content is invented;
+the [golden files](cmd/brain/testdata/golden/) hold the full output for ten vaults):
 
 ```markdown
 # Brain: acme
@@ -99,58 +144,51 @@ Session id: 7c41
 - Into a personal compartment only when the user asks, and only rewritten for the outside: ...
 ```
 
-## Requirements
-
-- Linux or macOS
-- Claude Code, `git` and `tmux`
-- `direnv` with its shell hook, so `claude` picks the right profile in each code folder
-- Optional: `gh` for `sync = "pr"`, and [qmd](https://www.npmjs.com/package/@tobilu/qmd) for
-  better search (without it, search falls back to `grep`)
-
 ## Quick start
 
-Download `brain` from the [Releases page](https://github.com/sissythem/brain-kit/releases). Each
-release has archives and packages for Fedora and Arch Linux (see [Releasing](#releasing)); the
-packages put `brain` in `/usr/bin` and install `git` and `tmux` with it. For v0.1.0, with the
-amd64 files shown (use the `arm64` ones on ARM and Apple silicon):
+You need Linux or macOS, Claude Code, `git`, `tmux`, and `direnv` with its shell hook. `gh` is
+optional for `sync = "pr"`, and [qmd](https://www.npmjs.com/package/@tobilu/qmd) is optional for
+better search (without it, search falls back to `grep`).
 
-```sh
-# Fedora
-sudo dnf install ./brain-kit_0.1.0_linux_amd64.rpm
+1. Download `brain` from the [Releases page](https://github.com/sissythem/brain-kit/releases).
+   The packages put `brain` in `/usr/bin` and install `git` and `tmux` with it. With the amd64
+   files shown (use the `arm64` ones on ARM and Apple silicon):
 
-# Arch Linux and EndeavourOS
-sudo pacman -U ./brain-kit_0.1.0_linux_amd64.pkg.tar.zst
+   ```sh
+   # Fedora
+   sudo dnf install ./brain-kit_0.2.0_linux_amd64.rpm
 
-# macOS and other Linux: unpack the archive and put brain on your PATH
-tar -xzf brain-kit_0.1.0_darwin_amd64.tar.gz brain
-mkdir -p ~/.local/bin && mv brain ~/.local/bin/
-```
+   # Arch Linux and EndeavourOS
+   sudo pacman -U ./brain-kit_0.2.0_linux_amd64.pkg.tar.zst
 
-The binary is not signed, so macOS refuses to run it if a browser downloaded the archive. Clear
-the quarantine flag the browser set: `xattr -d com.apple.quarantine ~/.local/bin/brain`.
+   # macOS and other Linux: unpack the archive and put brain on your PATH
+   tar -xzf brain-kit_0.2.0_darwin_amd64.tar.gz brain
+   mkdir -p ~/.local/bin && mv brain ~/.local/bin/
+   ```
 
-Or build it with Go 1.25 or later:
+   The binary is not signed, so macOS refuses to run it if a browser downloaded the archive.
+   Clear the quarantine flag: `xattr -d com.apple.quarantine ~/.local/bin/brain`. To check a
+   download, put it next to the release's `checksums.txt` and run
+   `sha256sum --ignore-missing -c checksums.txt` (`shasum -a 256` on older macOS).
 
-```sh
-go install github.com/sissythem/brain-kit/cmd/brain@latest
-```
+2. Create a compartment and log its profile in:
 
-To check a download, put it next to the release's `checksums.txt` and run
-`sha256sum --ignore-missing -c checksums.txt` (`shasum -a 256` in place of `sha256sum` on older
-macOS).
+   ```sh
+   brain new acme --kind work --code-root ~/code/acme
+   brain run acme                                    # log in and install plugins for this profile
+   ```
 
-Then create a compartment and log its profile in:
+3. Start `claude` in `~/code/acme`: it loads the `acme` compartment. Add a compartment per part
+   of your life, each logged in with the account that should own its data.
 
-```sh
-brain new acme --kind work --code-root ~/code/acme
-brain run acme                                    # log in and install plugins for this profile
-```
+[Setup](docs/setup.md) covers the rest: more machines, the desktop app, keeping git and GitHub
+identities apart, and changing a compartment.
 
-After that, `claude` in `~/code/acme` starts in the `acme` compartment. Add a compartment per
-part of your life, each logged in with the account that should own its data.
+### Other ways to get it
 
-[`docs/setup.md`](docs/setup.md) covers the rest: more machines, the desktop app, keeping git
-and GitHub identities apart, and changing a compartment.
+- **Build from source** with Go 1.25 or later: `go install github.com/sissythem/brain-kit/cmd/brain@latest`.
+- **The desktop app** reads no `.envrc`: `brain guard` installs hooks in `~/.claude` that load or
+  warn by folder. See [setup](docs/setup.md#starting-claude-in-the-right-compartment).
 
 ## Commands
 
@@ -184,6 +222,8 @@ A skill with a kind in brackets is linked only into compartments of that kind.
 
 ## Limitations
 
+The separation is a convention every session is told, not a wall the operating system enforces:
+
 - **Separation relies on each session following its rules.** A session can read any file your
   user can. A separate operating-system user per compartment, or a separate machine for work,
   would let file permissions enforce it.
@@ -193,10 +233,40 @@ A skill with a kind in brackets is linked only into compartments of that kind.
 - **The guard only warns.** A session started outside its compartment's profile is told so, but
   its profile cannot be changed while it runs.
 
-The reasoning behind the design is in
-[`specs/2026-11-23-compartment-model-design.md`](specs/2026-11-23-compartment-model-design.md).
+The reasoning behind the design is in the
+[compartment model design record](specs/2026-11-23-compartment-model-design.md).
 
-## Tests
+## Architecture
+
+A single Go binary with the skills, hook text and vault template embedded, so one download is the
+whole engine:
+
+```
+cmd/brain/          the CLI: new | list | run | guard | path | search | worker | retire | hook | version
+internal/
+  compartment/      brain.toml manifest, finding the active compartment, Claude settings
+  flow/             flow rules per kind, printed at session start
+  frontmatter/      note frontmatter parsing
+  hook/             session start and end, and a waiting mark on the tmux session name
+  provision/        brain new: .envrc, guard hooks, CLAUDE.md, settings, skill links
+  retire/           planning and carrying out the removal of a compartment
+  search/           qmd search with a grep fallback
+  vault/            notes, git sync (push or pull request), outbox and inbox
+  worker/           tmux worker sessions: start, record, revive
+skills/             one folder per skill, linked into compartments by kind
+templates/          the vault skeleton and the CLAUDE.md block brain new writes
+```
+
+- **Fail closed.** Without a `brain.toml` nothing loads and nothing is written, so a wrong profile
+  costs context, never a leak.
+- **Real tools in tests.** End-to-end scripts drive the real binary with real `git` and `tmux`,
+  against a throwaway home folder.
+- **Strict tooling.** `go vet`, the race detector and golangci-lint (with `gofmt`) run in CI on
+  Linux and macOS, and Dependabot keeps dependencies and actions current.
+
+## Development
+
+Needs Go 1.25 or later, `git` and `tmux`.
 
 ```sh
 go test ./...
@@ -204,7 +274,7 @@ go test ./...
 
 The unit tests sit next to the code. The end-to-end tests in `cmd/brain/testdata/script/` run
 the real `brain` binary against a throwaway home folder, with stand-ins for `claude` and `gh` and
-a tmux server of their own, so they touch nothing of yours; they need `git` and `tmux`.
+a tmux server of their own, so they touch nothing of yours.
 
 What the session-start hook prints is the context every session starts from, so a test compares
 it, for ten invented vaults, with the files in `cmd/brain/testdata/golden/` byte for byte. When you
@@ -217,31 +287,7 @@ go test ./cmd/brain -run Golden -update
 To try a change to a skill without rebuilding, point `BRAIN_KIT_ROOT` at your checkout: `brain
 new` then links the checkout's `skills/` instead of the copy built into the binary.
 
-## Releasing
-
-To release, tag the commit on `main` and push the tag:
-
-```sh
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-The tag runs [`release.yml`](.github/workflows/release.yml), which runs GoReleaser with
-[`.goreleaser.yaml`](.goreleaser.yaml). It builds `brain` with the version from the tag (what
-`brain version` prints) and attaches to a GitHub release:
-
-- a `.tar.gz` for Linux and macOS, on amd64 and arm64, holding the binary, `LICENSE` and
-  `README.md`
-- an `.rpm` (Fedora) and a `.pkg.tar.zst` (Arch Linux) for Linux amd64 and arm64, which depend on
-  `git` and `tmux` and recommend `direnv`
-- `checksums.txt`, and a changelog of the `feat:` and `fix:` commits since the previous tag
-
-Nothing is published anywhere else, so a release needs no setup beyond the workflow's own token.
-
-Every pull request runs `goreleaser check` and a snapshot build in CI, checks that every archive
-and package is there and in `checksums.txt`, and opens the amd64 `.rpm` and Arch package to check
-their dependencies and files. `goreleaser release --snapshot --clean` builds the same files into
-`dist/` locally and publishes nothing.
+[Releasing](docs/releasing.md) covers tagging a version and what each release contains.
 
 ## Licence
 
