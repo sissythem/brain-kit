@@ -1,7 +1,6 @@
 package vault
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -46,7 +45,8 @@ func (v Vault) Claim(ctx context.Context, sessionID string, paths ...string) err
 	if err != nil {
 		return err
 	}
-	_, writeErr := f.WriteString(strings.Join(relative, "\n") + "\n")
+	// NUL ends each path, as in git's own -z output: it is the one byte a file name cannot hold.
+	_, writeErr := f.WriteString(strings.Join(relative, "\x00") + "\x00")
 	return errors.Join(writeErr, f.Close())
 }
 
@@ -181,7 +181,6 @@ func (v Vault) sessionChanges(ctx context.Context, sessionID string) ([]string, 
 		return nil, err
 	}
 	othersLive := false
-	claimedByOthers := map[string]bool{}
 	for _, c := range claims {
 		if c.session == sessionID {
 			continue
@@ -190,9 +189,6 @@ func (v Vault) sessionChanges(ctx context.Context, sessionID string) ([]string, 
 			continue // a session that stopped without ending: its files are anyone's now
 		}
 		othersLive = true
-		for _, path := range c.paths {
-			claimedByOthers[path] = true
-		}
 	}
 	mine := map[string]bool{}
 	for _, c := range claims {
@@ -207,7 +203,7 @@ func (v Vault) sessionChanges(ctx context.Context, sessionID string) ([]string, 
 		switch {
 		case mine[path]:
 			paths = append(paths, path)
-		case othersLive || claimedByOthers[path]:
+		case othersLive:
 			continue
 		default:
 			proposed, err := v.alreadyProposed(ctx, path, content)
@@ -335,7 +331,7 @@ func (v Vault) allClaims(ctx context.Context) ([]sessionClaims, error) {
 		if err != nil {
 			return nil, err
 		}
-		paths, err := readLines(filepath.Join(dir, entry.Name()))
+		paths, err := readPaths(filepath.Join(dir, entry.Name()))
 		if err != nil {
 			return nil, err
 		}
@@ -400,18 +396,16 @@ func resolvePath(path string) string {
 	}
 }
 
-func readLines(file string) ([]string, error) {
-	f, err := os.Open(file)
+func readPaths(file string) ([]string, error) {
+	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = f.Close() }()
-	var lines []string
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		if line := strings.TrimSpace(scanner.Text()); line != "" {
-			lines = append(lines, line)
+	var paths []string
+	for path := range strings.SplitSeq(string(data), "\x00") {
+		if path != "" {
+			paths = append(paths, path)
 		}
 	}
-	return lines, scanner.Err()
+	return paths, nil
 }

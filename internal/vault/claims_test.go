@@ -340,3 +340,131 @@ func readFile(t *testing.T, path string) string {
 	require.NoError(t, err)
 	return string(data)
 }
+
+func TestClaimIgnoresTheVaultFolderAndItsParent(t *testing.T) {
+	vault := newVault(t)
+	v := New(vault)
+	ctx := context.Background()
+
+	require.NoError(t, v.Claim(ctx, "me", vault, filepath.Dir(vault), "."))
+
+	claims, err := v.allClaims(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, claims)
+}
+
+func TestFileNamesWithEdgeSpacesAndNewlinesAreCommitted(t *testing.T) {
+	vault := newVault(t)
+	v := New(vault)
+	ctx := context.Background()
+	names := []string{"knowledge/trail ", "knowledge/new\nline.md", " lead.md"}
+	for _, name := range names {
+		write(t, vault, name, "x\n")
+	}
+	require.NoError(t, v.Claim(ctx, "me", names...))
+	require.NoError(t, v.Claim(ctx, "them", "sessions/theirs.md"))
+
+	require.NoError(t, v.Snapshot(ctx, "me"))
+
+	committed := run(t, vault, "show", "--format=", "--name-only", "-z", "HEAD")
+	for _, name := range names {
+		assert.Contains(t, committed, name+"\x00")
+	}
+}
+
+func TestADeletionWaitingInASessionBranchIsNotProposedAgain(t *testing.T) {
+	vault := newVault(t)
+	withRemote(t, vault)
+	calls := stubGH(t, false)
+	ctx := context.Background()
+	require.NoError(t, os.Remove(filepath.Join(vault, "00-home/top-of-mind.md")))
+	require.NoError(t, New(vault).WithClock(fixedClock).Propose(ctx, "first"))
+
+	require.NoError(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }).Propose(ctx, "second"))
+
+	recorded, err := os.ReadFile(calls)
+	require.NoError(t, err)
+	assert.Equal(t, 1, countLines(string(recorded)))
+}
+
+func TestAChangedVersionOfAProposedFileIsProposedAgain(t *testing.T) {
+	vault := newVault(t)
+	withRemote(t, vault)
+	stubGH(t, false)
+	ctx := context.Background()
+	write(t, vault, "knowledge/hand.md", "first\n")
+	require.NoError(t, New(vault).WithClock(fixedClock).Propose(ctx, "first"))
+	write(t, vault, "knowledge/hand.md", "second\n")
+
+	require.NoError(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }).Propose(ctx, "second"))
+
+	branch := SessionBranchPrefix + "20261204-173005-first"
+	assert.Equal(t, "second\n", run(t, vault, "show", branch+":knowledge/hand.md"), "added to the pending branch")
+}
+
+func TestASessionsOwnClaimsDoNotHoldBackUnclaimedChanges(t *testing.T) {
+	vault := newVault(t)
+	v := New(vault)
+	ctx := context.Background()
+	mine := write(t, vault, "sessions/mine.md", "mine\n")
+	write(t, vault, "knowledge/by-hand.md", "hand\n")
+	require.NoError(t, v.Claim(ctx, "me", mine))
+
+	require.NoError(t, v.Snapshot(ctx, "me"))
+
+	assert.Equal(t, "A\tknowledge/by-hand.md\nA\tsessions/mine.md\n", committedFiles(t, vault, "HEAD"))
+}
+
+func TestAShellCommandThatRevertsAFileClaimsIt(t *testing.T) {
+	vault := newVault(t)
+	v := New(vault)
+	ctx := context.Background()
+	write(t, vault, "00-home/top-of-mind.md", "# Top of mind\n\n- draft\n")
+	require.NoError(t, v.RecordBeforeShell(ctx, "me", "t"))
+	write(t, vault, "00-home/top-of-mind.md", "# Top of mind\n")
+
+	require.NoError(t, v.ClaimShellChanges(ctx, "me", "t"))
+
+	claims, err := v.allClaims(ctx)
+	require.NoError(t, err)
+	require.Len(t, claims, 1)
+	assert.Equal(t, []string{"00-home/top-of-mind.md"}, claims[0].paths)
+}
+
+func TestShellRecordsAreRemovedAndNeverCountAsClaims(t *testing.T) {
+	vault := newVault(t)
+	v := New(vault)
+	ctx := context.Background()
+	require.NoError(t, v.ClaimShellChanges(ctx, "me", "never-recorded"), "a missing record is not an error")
+	require.NoError(t, v.RecordBeforeShell(ctx, "me", "a"))
+	require.NoError(t, v.RecordBeforeShell(ctx, "me", "b"))
+	write(t, vault, "sessions/a.md", "a\n")
+	require.NoError(t, v.ClaimShellChanges(ctx, "me", "a"))
+	a, err := v.beforeFile(ctx, "me", "a")
+	require.NoError(t, err)
+	assert.NoFileExists(t, a, "a record is removed once used")
+
+	claims, err := v.allClaims(ctx)
+	require.NoError(t, err)
+	require.Len(t, claims, 1, "the record left for b is not a session")
+
+	require.NoError(t, v.Release(ctx, "me"))
+	b, err := v.beforeFile(ctx, "me", "b")
+	require.NoError(t, err)
+	assert.NoFileExists(t, b, "released with the claims")
+}
+
+func TestSnapshotLeavesFilesSomeoneStagedStaged(t *testing.T) {
+	vault := newVault(t)
+	v := New(vault)
+	ctx := context.Background()
+	write(t, vault, "knowledge/staged.md", "staged\n")
+	run(t, vault, "add", "knowledge/staged.md")
+	mine := write(t, vault, "sessions/mine.md", "mine\n")
+	require.NoError(t, v.Claim(ctx, "me", mine))
+	require.NoError(t, v.Claim(ctx, "them", "knowledge/staged.md"))
+
+	require.NoError(t, v.Snapshot(ctx, "me"))
+
+	assert.Equal(t, "A  knowledge/staged.md\n", run(t, vault, "status", "--porcelain"))
+}

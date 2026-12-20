@@ -80,3 +80,21 @@ func TestClaimVaultWritesOutsideCompartmentsDoesNothing(t *testing.T) {
 
 	assert.NoError(t, err)
 }
+
+func TestClaimVaultWritesClaimsANotebookAndNeedsASessionID(t *testing.T) {
+	home, codeRoot := newHome(t)
+	vault := gitVault(t, home)
+	env := startEnv(home, codeRoot)
+	notebook := filepath.Join(vault, "analysis.ipynb")
+	require.NoError(t, os.WriteFile(notebook, []byte("{}\n"), 0o600))
+
+	toolCall(t, env, `{"session_id":"","cwd":"`+codeRoot+`","hook_event_name":"PostToolUse","tool_name":"NotebookEdit","tool_input":{"notebook_path":"`+notebook+`"}}`)
+	_, err := os.Stat(filepath.Join(vault, ".git", "brain", "claims"))
+	assert.True(t, os.IsNotExist(err), "no session id, no claim")
+
+	// No cwd in the input: the hook's own folder stands in for it.
+	toolCall(t, env, `{"session_id":"me","hook_event_name":"PostToolUse","tool_name":"NotebookEdit","tool_input":{"notebook_path":"`+notebook+`"}}`)
+	claims, err := os.ReadFile(filepath.Join(vault, ".git", "brain", "claims", "me"))
+	require.NoError(t, err)
+	assert.Equal(t, "analysis.ipynb\x00", string(claims))
+}
