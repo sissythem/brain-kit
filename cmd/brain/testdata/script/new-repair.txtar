@@ -13,6 +13,11 @@ hookgroups $HOME/.claude-acme/settings.json Stop 2
 grep 'echo foreign' $HOME/.claude-acme/settings.json
 grep -count=1 '^## Brain' $HOME/.claude-acme/CLAUDE.md
 
+# A repair without --code-root restores a .envrc that went missing from a listed code root.
+rm $HOME/code/acme/.envrc
+exec brain new acme
+grep 'CLAUDE_CONFIG_DIR="\$HOME/\.claude-acme"' $HOME/code/acme/.envrc
+
 # A brain section the user has edited is kept as it is.
 cp edited-claude.md $HOME/.claude-acme/CLAUDE.md
 exec brain new acme --code-root $HOME/code/acme

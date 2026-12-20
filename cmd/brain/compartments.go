@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,8 +12,9 @@ import (
 	"github.com/sissythem/brain-kit/internal/compartment"
 )
 
-// runList prints every compartment on this machine, one line each.
-func runList(_ context.Context, _ []string, stdout, _ io.Writer) error {
+// runList prints every compartment on this machine, one line each, and warns on stderr about a
+// code root without brain-kit's .envrc: direnv cannot select the profile there.
+func runList(_ context.Context, _ []string, stdout, stderr io.Writer) error {
 	finder, err := finderFromEnvironment()
 	if err != nil {
 		return err
@@ -29,8 +31,30 @@ func runList(_ context.Context, _ []string, stdout, _ io.Writer) error {
 		if _, err := fmt.Fprintf(stdout, "%-16s kind=%-9s config=%s vault=%s\n", m.Name, kind, m.ConfigDir, m.Vault); err != nil {
 			return err
 		}
+		for _, root := range codeRootsWithoutEnvrc(m) {
+			if _, err := fmt.Fprintf(stderr, "brain: %s has no brain-kit .envrc, so sessions started there do not load %s; repair with: brain new %s\n",
+				root, m.Name, m.Name); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// codeRootsWithoutEnvrc lists the manifest's existing code roots whose .envrc is missing or is
+// not brain-kit's. A code root that no longer exists is left to brain new, which reports it.
+func codeRootsWithoutEnvrc(m compartment.Manifest) []string {
+	var missing []string
+	for _, root := range m.CodeRoots {
+		if info, err := os.Stat(root); err != nil || !info.IsDir() {
+			continue
+		}
+		content, err := os.ReadFile(filepath.Join(root, ".envrc"))
+		if err != nil || !bytes.Contains(content, []byte(compartment.EnvrcMarker)) {
+			missing = append(missing, root)
+		}
+	}
+	return missing
 }
 
 // runPath prints the vault of the session's compartment.
