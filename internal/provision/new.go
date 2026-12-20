@@ -67,7 +67,7 @@ func New(ctx context.Context, opts NewOptions, setup Setup) error {
 	if err != nil {
 		return err
 	}
-	if err := setUpProfile(ctx, manifest, opts.CodeRoots, setup); err != nil {
+	if err := setUpProfile(ctx, manifest, setup); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(setup.Out, "compartment %s ready\n  config dir: %s\n  vault:      %s\n", manifest.Name, manifest.ConfigDir, manifest.Vault)
@@ -75,8 +75,9 @@ func New(ctx context.Context, opts NewOptions, setup Setup) error {
 }
 
 // setUpProfile writes what the compartment's Claude profile needs: hooks, skill links, brain
-// rules, a search index and the code roots' .envrc files.
-func setUpProfile(ctx context.Context, manifest compartment.Manifest, codeRoots []string, setup Setup) error {
+// rules, a search index and a .envrc in every code root the manifest lists, so a repair without
+// --code-root still restores a .envrc that went missing.
+func setUpProfile(ctx context.Context, manifest compartment.Manifest, setup Setup) error {
 	if err := InstallHooks(manifest.ConfigDir, setup.Binary); err != nil {
 		return err
 	}
@@ -93,7 +94,7 @@ func setUpProfile(ctx context.Context, manifest compartment.Manifest, codeRoots 
 	if err := setup.NewSearcher(manifest).Register(ctx); err != nil {
 		return err
 	}
-	for _, root := range codeRoots {
+	for _, root := range manifest.CodeRoots {
 		if err := WriteEnvrc(root, manifest.ConfigDir, setup.Home, setup.Warnings); err != nil {
 			return err
 		}

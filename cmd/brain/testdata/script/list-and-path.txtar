@@ -7,6 +7,16 @@ exec brain new acme --kind work --code-root $HOME/code/acme
 exec brain list
 stdout '^acme +kind=work +config='${HOME@R}'/\.claude-acme vault='${HOME@R}'/brains/acme/vault$'
 
+! stderr .
+
+# A code root that lost its .envrc is reported, with the command that repairs it.
+rm $HOME/code/acme/.envrc
+exec brain list
+stderr '^brain: '${HOME@R}'/code/acme has no brain-kit \.envrc.*repair with: brain new acme$'
+exec brain new acme
+exec brain list
+! stderr .
+
 env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
 exec brain path
 stdout '^'${HOME@R}'/brains/acme/vault$'
