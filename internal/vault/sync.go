@@ -2,19 +2,28 @@ package vault
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 )
 
-// Snapshot commits every change in the vault, dated, when there is any.
-func (v Vault) Snapshot(ctx context.Context) error {
-	changed, err := v.stageAll(ctx)
-	if err != nil || !changed {
+// Snapshot commits, dated, the changes that belong to sessionID (see sessionChanges) on the
+// vault's branch. Other sessions' changes stay in the working tree, uncommitted.
+func (v Vault) Snapshot(ctx context.Context, sessionID string) error {
+	paths, err := v.sessionChanges(ctx, sessionID)
+	if err != nil || len(paths) == 0 {
 		return err
 	}
-	_, err = v.git(ctx, "commit", "-q", "-m", "chore: session snapshot "+v.now().Format("2006-01-02 15:04"))
+	commit, err := v.commitPaths(ctx, paths, "chore: session snapshot "+v.now().Format("2006-01-02 15:04"))
+	if err != nil || commit == "" {
+		return err
+	}
+	if _, err := v.git(ctx, "update-ref", "-m", "brain: session snapshot", "HEAD", commit); err != nil {
+		return err
+	}
+	// The index still holds the old commit's version of these paths; bring it in line.
+	_, err = v.git(ctx, append([]string{"reset", "-q", "--"}, paths...)...)
 	return err
 }
 
@@ -33,13 +42,15 @@ func (v Vault) Push(ctx context.Context) error {
 	return nil
 }
 
-// Propose commits the session's changes on a new session branch, pushes it and opens a pull
-// request against the branch the vault was on, then returns to that branch so the next session
-// starts from it. Without changes it does nothing. The commit is kept even when the push or the
-// pull request fails; the error says what to do by hand.
-func (v Vault) Propose(ctx context.Context) error {
-	changed, err := v.stageAll(ctx)
-	if err != nil || !changed {
+// Propose commits the changes that belong to sessionID (see sessionChanges) on a new session
+// branch, pushes it and opens a pull request against the branch the vault is on. It never switches
+// branch or touches the working tree, so the changes stay where the session and any other session
+// left them; once the pull request is merged, the next pull finds them already committed. Without
+// changes it does nothing. The branch is kept even when the push or the pull request fails; the
+// error says what to do by hand.
+func (v Vault) Propose(ctx context.Context, sessionID string) error {
+	paths, err := v.sessionChanges(ctx, sessionID)
+	if err != nil || len(paths) == 0 {
 		return err
 	}
 	base, err := v.git(ctx, "symbolic-ref", "--short", "HEAD")
@@ -47,22 +58,64 @@ func (v Vault) Propose(ctx context.Context) error {
 		return err
 	}
 	base = strings.TrimSpace(base)
+	commit, err := v.commitPaths(ctx, paths, "docs: session notes "+v.now().Format("2006-01-02 15:04"))
+	if err != nil || commit == "" {
+		return err
+	}
 	branch := SessionBranchPrefix + v.now().Format("20060102-150405")
-	if _, err := v.git(ctx, "switch", "-q", "-c", branch); err != nil {
+	if _, err := v.git(ctx, "branch", "-q", branch, commit); err != nil {
 		return err
 	}
-	_, commitErr := v.git(ctx, "commit", "-q", "-m", "docs: session notes "+v.now().Format("2006-01-02 15:04"))
-	var shareErr error
-	if commitErr == nil {
-		shareErr = v.share(ctx, base, branch)
+	return v.share(ctx, base, branch)
+}
+
+// commitPaths makes a commit on top of HEAD holding paths as they are in the working tree, and
+// returns its id, or "" when that changes nothing. It builds the commit in an index of its own,
+// so the vault's index, branch and working tree are left alone.
+func (v Vault) commitPaths(ctx context.Context, paths []string, message string) (string, error) {
+	gitDir, err := v.git(ctx, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", err
 	}
-	if _, err := v.git(ctx, "switch", "-q", base); err != nil {
-		return err
+	index, err := os.CreateTemp(strings.TrimSpace(gitDir), "brain-index-")
+	if err != nil {
+		return "", err
 	}
-	if commitErr != nil {
-		return commitErr
+	indexPath := index.Name()
+	_ = index.Close()
+	defer func() { _ = os.Remove(indexPath) }()
+	env := []string{"GIT_INDEX_FILE=" + indexPath}
+
+	head, headErr := v.git(ctx, "rev-parse", "--quiet", "--verify", "HEAD^{commit}")
+	head = strings.TrimSpace(head)
+	readTree := []string{"read-tree", "--empty"}
+	if headErr == nil {
+		readTree = []string{"read-tree", head}
 	}
-	return shareErr
+	if _, err := v.gitWith(ctx, env, readTree...); err != nil {
+		return "", err
+	}
+	if _, err := v.gitWith(ctx, env, append([]string{"add", "-A", "--"}, paths...)...); err != nil {
+		return "", err
+	}
+	tree, err := v.gitWith(ctx, env, "write-tree")
+	if err != nil {
+		return "", err
+	}
+	tree = strings.TrimSpace(tree)
+	commitTree := []string{"commit-tree", tree, "-m", message}
+	if headErr == nil {
+		headTree, err := v.git(ctx, "rev-parse", head+"^{tree}")
+		if err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(headTree) == tree {
+			return "", nil
+		}
+		commitTree = append(commitTree, "-p", head)
+	}
+	commit, err := v.git(ctx, commitTree...)
+	return strings.TrimSpace(commit), err
 }
 
 // share pushes a session branch and opens its pull request.
@@ -93,22 +146,6 @@ func (v Vault) openPullRequest(ctx context.Context, base, branch string) error {
 		return fmt.Errorf("could not open a pull request for %s; open it by hand: %w: %s", branch, err, strings.TrimSpace(string(out)))
 	}
 	return nil
-}
-
-// stageAll stages every change and reports whether anything is staged.
-func (v Vault) stageAll(ctx context.Context) (bool, error) {
-	if _, err := v.git(ctx, "add", "-A"); err != nil {
-		return false, err
-	}
-	err := exec.CommandContext(ctx, "git", "-C", v.dir, "diff", "--cached", "--quiet").Run()
-	if err == nil {
-		return false, nil
-	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
-		return true, nil
-	}
-	return false, fmt.Errorf("git diff: %w", err)
 }
 
 func firstLine(s string) string {

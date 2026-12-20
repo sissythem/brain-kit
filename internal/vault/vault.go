@@ -130,8 +130,16 @@ func (v Vault) hasRemote(ctx context.Context) (bool, error) {
 
 // git runs git in the vault and returns its output. A failure carries git's own message.
 func (v Vault) git(ctx context.Context, args ...string) (string, error) {
+	return v.gitWith(ctx, nil, args...)
+}
+
+// gitWith runs git in the vault with env added to its environment.
+func (v Vault) gitWith(ctx context.Context, env []string, args ...string) (string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", v.dir}, args...)...)
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
