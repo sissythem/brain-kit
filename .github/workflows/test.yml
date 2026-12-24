@@ -36,10 +36,10 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test -race ./...
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@v10.0.0
         if: runner.os == 'Linux'
         with:
-          version: v2.15.0
+          version: v2.16.0
 
   goreleaser:
     runs-on: ubuntu-latest
@@ -54,13 +54,13 @@ jobs:
       # The same version as release.yml, so a config that passes here works when tagged.
       - uses: goreleaser/goreleaser-action@v7
         with:
-          version: v2.20.4
+          version: v2.20.7
           args: check
       # --snapshot builds every archive and package and the checksums into dist/ and skips
       # publishing, so it needs no token.
       - uses: goreleaser/goreleaser-action@v7
         with:
-          version: v2.20.4
+          version: v2.20.7
           args: release --snapshot --clean
       # GoReleaser writes a package even when it is missing a file or a dependency, so this
       # opens one of each and checks what dnf and pacman would install.
