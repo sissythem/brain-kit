@@ -10,7 +10,7 @@ each with its own Claude profile, its own notes vault in git, and rules about wh
 [![test](https://github.com/sissythem/brain-kit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/sissythem/brain-kit/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/sissythem/brain-kit)](https://github.com/sissythem/brain-kit/releases)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
-[![Go 1.25+](https://img.shields.io/github/go-mod/go-version/sissythem/brain-kit?label=go)](go.mod)
+[![Go 1.26+](https://img.shields.io/github/go-mod/go-version/sissythem/brain-kit?label=go)](go.mod)
 [![golangci-lint](https://img.shields.io/badge/lint-golangci--lint-00ADD8?logo=go)](https://golangci-lint.run/)
 [![GoReleaser](https://img.shields.io/badge/release-GoReleaser-00ADD8)](https://goreleaser.com/)
 [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-yellow.svg)](https://www.conventionalcommits.org)
@@ -191,7 +191,7 @@ identities apart, and changing a compartment.
 
 ### Other ways to get it
 
-- **Build from source** with Go 1.25 or later: `go install github.com/sissythem/brain-kit/cmd/brain@latest`.
+- **Build from source** with Go 1.26 or later: `go install github.com/sissythem/brain-kit/cmd/brain@latest`.
 - **The desktop app** reads no `.envrc`: `brain guard` installs hooks in `~/.claude` that load or
   warn by folder. See [setup](docs/setup.md#starting-claude-in-the-right-compartment).
 
@@ -271,7 +271,7 @@ templates/          the vault skeleton and the CLAUDE.md block brain new writes
 
 ## Development
 
-Needs Go 1.25 or later, `git` and `tmux`.
+Needs Go 1.26 or later, `git` and `tmux`.
 
 ```sh
 go test ./...
