@@ -14,8 +14,10 @@ session note good enough that a fresh session could carry on from it alone, so t
 after either). Run this skill once there is something worth keeping, then again after each
 finished piece of work, decision or change of plan; each run updates the same note.
 
-When the brain rules say to ask before noting, ask once before the session's first write. After a
-no, do not run this skill again in that session, and leave the vault alone.
+Ask once before the session's first write when the brain rules say to ask before noting, and also
+when this session was never shown any brain rules: it started outside the compartment, so you do
+not know what they say. A request from the user to write counts as the answer, and a worker session
+does not ask. After a no, do not run this skill again in that session, and leave the vault alone.
 
 ## 1. Find the vault
 
