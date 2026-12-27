@@ -259,7 +259,12 @@ func (s startContext) rules() error {
 	if err != nil {
 		return err
 	}
-	return texts.ExecuteTemplate(s.out, "rules.md", map[string]string{"Vault": s.session.Vault, "FlowRules": flowRules})
+	return texts.ExecuteTemplate(s.out, "rules.md", map[string]any{
+		"Vault":     s.session.Vault,
+		"FlowRules": flowRules,
+		// Nobody reviews what an automerge vault receives, so the session asks first.
+		"AskBeforeNoting": s.session.Sync == compartment.SyncAutomerge,
+	})
 }
 
 // printNote prints a heading naming the note, then the whole note.

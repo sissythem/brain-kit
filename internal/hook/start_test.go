@@ -67,6 +67,30 @@ func TestSessionStartWithInputItCannotReadStillGivesTheContext(t *testing.T) {
 	assert.Contains(t, out.String(), "## Where content from this compartment may go")
 }
 
+func TestSessionStartAsksBeforeNotingOnlyWhenNotesMergeUnreviewed(t *testing.T) {
+	for mode, asks := range map[compartment.SyncMode]bool{
+		compartment.SyncPush: false, compartment.SyncPR: false, compartment.SyncAutomerge: true,
+	} {
+		t.Run(string(mode), func(t *testing.T) {
+			home, codeRoot := newHome(t)
+			manifest := filepath.Join(home, ".claude-acme", "brain.toml")
+			content, err := os.ReadFile(manifest)
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(manifest, append(content, []byte("\nsync = \""+string(mode)+"\"\n")...), 0o600))
+			// The pull request modes list the vault's session branches, so it has to be a repository.
+			t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+			vault := filepath.Join(home, "brains", "acme", "vault")
+			require.NoError(t, exec.Command("git", "-C", vault, "init", "-q").Run())
+			var out bytes.Buffer
+
+			err = SessionStart(context.Background(), startEnv(home, codeRoot), strings.NewReader(`{"cwd":"`+codeRoot+`"}`), &out)
+
+			require.NoError(t, err)
+			assert.Equal(t, asks, strings.Contains(out.String(), "**Ask before noting.**"))
+		})
+	}
+}
+
 func TestSessionStartReportsAVaultItCouldNotPull(t *testing.T) {
 	home, codeRoot := newHome(t)
 	vault := filepath.Join(home, "brains", "acme", "vault")
