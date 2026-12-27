@@ -118,31 +118,37 @@ func (f Finder) Session(folder string) (Session, error) {
 	return Session{Manifest: owner, LoadedBy: LoadedByFolder}, nil
 }
 
-// owner returns the first compartment whose code root or vault holds folder.
+// owner returns the compartment whose code root or vault holds folder. When several do, the
+// deepest one wins, so one compartment can claim the home folder and another a folder inside it;
+// at equal depth the first by config directory wins.
 func (f Finder) owner(folder string) (Manifest, bool, error) {
 	manifests, err := f.All()
 	if err != nil {
 		return Manifest{}, false, err
 	}
 	folder = resolve(folder)
+	var owner Manifest
+	deepest := 0
 	for _, manifest := range manifests {
-		if holds(manifest, folder) {
-			return manifest, true, nil
+		if length := holdingRootLength(manifest, folder); length > deepest {
+			owner, deepest = manifest, length
 		}
 	}
-	return Manifest{}, false, nil
+	return owner, deepest > 0, nil
 }
 
-// holds reports whether a resolved folder is one of the compartment's code roots or its vault, or
-// inside one of them.
-func holds(manifest Manifest, folder string) bool {
+// holdingRootLength returns the length of the compartment's deepest code root or vault that is a
+// resolved folder or holds it, or 0 when none does. Roots holding the same folder are all
+// prefixes of it, so the longest is the deepest.
+func holdingRootLength(manifest Manifest, folder string) int {
+	longest := 0
 	for _, root := range append(append([]string{}, manifest.CodeRoots...), manifest.Vault) {
 		root = resolve(root)
 		if folder == root || strings.HasPrefix(folder, root+string(filepath.Separator)) {
-			return true
+			longest = max(longest, len(root))
 		}
 	}
-	return false
+	return longest
 }
 
 // resolve follows symlinks, so a folder reached through a link matches the root it points into.

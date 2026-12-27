@@ -51,6 +51,9 @@ anything, and refuses a setting or value it does not know, naming it, rather tha
   - `--default-profile warn` (the default): nothing is loaded, and the session is told to say it
     has the wrong profile and to leave the vault alone.
 
+When the folders of two compartments are nested, the deepest one wins: one compartment can claim the
+home folder and another a folder inside it.
+
 ## Keeping identities apart
 
 Put what differs per compartment in `~/.claude-<name>/compartment.env`. The `.envrc`,
