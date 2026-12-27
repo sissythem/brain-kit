@@ -130,7 +130,7 @@ func (s startContext) pull(ctx context.Context) error {
 // requests, after deleting the merged ones. Their notes are not in the working tree, so the
 // session is told where they are.
 func (s startContext) pendingProposals(ctx context.Context) error {
-	if s.session.Sync != compartment.SyncPR {
+	if !s.session.Sync.UsesPullRequests() {
 		return nil
 	}
 	// A branch that cannot be deleted now is deleted at a later start; it is not worth a notice.

@@ -23,7 +23,7 @@ type hookEntry struct {
 // brainHooks are the hooks every compartment gets, in the order they are written.
 var brainHooks = []hookEntry{
 	{event: "SessionStart", matcher: "startup|resume|clear|compact", name: "session-start", timeout: 15},
-	{event: "SessionEnd", name: "session-end", timeout: 20},
+	{event: "SessionEnd", name: "session-end", timeout: 45},
 	{event: "Notification", name: "bell-mark", timeout: 5},
 	{event: "Stop", name: "bell-mark", timeout: 5},
 	{event: "UserPromptSubmit", name: "bell-clear", timeout: 5},

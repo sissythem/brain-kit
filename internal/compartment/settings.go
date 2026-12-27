@@ -22,11 +22,18 @@ const (
 // SyncMode says how a session end reaches the vault's remote.
 type SyncMode string
 
-// The sync modes: commit and push to the vault's branch, or open one pull request per session.
+// The sync modes: commit and push to the vault's branch, open one pull request per session for
+// the user to review, or open it and merge it at once.
 const (
-	SyncPush SyncMode = "push"
-	SyncPR   SyncMode = "pr"
+	SyncPush      SyncMode = "push"
+	SyncPR        SyncMode = "pr"
+	SyncAutomerge SyncMode = "automerge"
 )
+
+// UsesPullRequests reports whether session ends reach the remote through a session branch.
+func (m SyncMode) UsesPullRequests() bool {
+	return m == SyncPR || m == SyncAutomerge
+}
 
 // DefaultProfile says what happens to a session of a profile that is not a compartment (the
 // desktop app, IDEs) when it starts in this compartment's folders.
@@ -52,10 +59,10 @@ func parseKind(s string) (Kind, error) {
 // withDefaults fills.
 func parseSyncMode(s string) (SyncMode, error) {
 	switch m := SyncMode(s); m {
-	case "", SyncPush, SyncPR:
+	case "", SyncPush, SyncPR, SyncAutomerge:
 		return m, nil
 	}
-	return "", fmt.Errorf("unknown sync mode %q (want push or pr)", s)
+	return "", fmt.Errorf("unknown sync mode %q (want push, pr or automerge)", s)
 }
 
 // parseDefaultProfile accepts the default-profile settings above, and an empty value as a missing

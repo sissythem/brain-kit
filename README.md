@@ -85,7 +85,8 @@ writing them in the wrong place.
   previous session's note in full; after a compaction, the current session's own note.
 - **End.** The hook commits the files this session changed, pushes them and refreshes the search
   index. With `sync = "pr"` in `brain.toml` it opens one pull request per session instead, for
-  vaults you want to review before they change, and leaves the working tree as it was.
+  vaults you want to review before they change, and leaves the working tree as it was. With
+  `sync = "automerge"` it merges that pull request at once and pulls, so the vault is left clean.
 - **Several sessions at once.** A tool hook claims each vault file a session writes, with a file
   tool or a shell command, so each session's end commits only its own files and never sweeps up
   another's unfinished work. A file two sessions both changed goes with whichever ends first.
@@ -152,7 +153,7 @@ Session id: 7c41
 ## Quick start
 
 You need Linux or macOS, Claude Code, `git`, `tmux`, and `direnv` with its shell hook. `gh` is
-optional for `sync = "pr"`, and [qmd](https://www.npmjs.com/package/@tobilu/qmd) is optional for
+optional, for `sync = "pr"` and `"automerge"`, and [qmd](https://www.npmjs.com/package/@tobilu/qmd) is optional for
 better search (without it, search falls back to `grep`).
 
 1. Download `brain` from the [Releases page](https://github.com/sissythem/brain-kit/releases).
@@ -198,7 +199,7 @@ identities apart, and changing a compartment.
 ## Commands
 
 ```sh
-brain new <name> --kind work|project|personal --code-root <dir> [--sync push|pr]
+brain new <name> --kind work|project|personal --code-root <dir> [--sync push|pr|automerge]
           [--default-profile load|warn] [--tmux-prefix <p>]
                                      # create or repair a compartment, or change its kind
 brain list                           # every compartment on this machine

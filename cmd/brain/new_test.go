@@ -26,7 +26,7 @@ func TestParseNewArgsRefusesBadOptions(t *testing.T) {
 		wantErr string
 	}{
 		"unknown kind":            {[]string{"acme", "--kind", "hobby"}, "kind must be one of: work project personal"},
-		"unknown sync":            {[]string{"acme", "--sync", "pull"}, "--sync must be push or pr: 'pull'"},
+		"unknown sync":            {[]string{"acme", "--sync", "pull"}, "--sync must be push, pr or automerge: 'pull'"},
 		"unknown default profile": {[]string{"acme", "--default-profile", "always"}, "--default-profile must be load or warn: 'always'"},
 		"unknown option":          {[]string{"acme", "--colour", "blue"}, "unknown option for new: --colour"},
 		"option without a value":  {[]string{"acme", "--kind"}, "--kind needs a value"},

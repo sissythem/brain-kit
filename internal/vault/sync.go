@@ -62,26 +62,27 @@ func (v Vault) Push(ctx context.Context) error {
 // pushes it and opens a pull request against the branch the vault is on, then forgets the
 // session's claims. When a pending session branch already holds one of the files (the session
 // edited a note it proposed before, or continues one that was cleared), the commit is added to
-// that branch and its pull request, so two pull requests never change the same file. It never
+// that branch and its pull request, so two pull requests never change the same file. It returns
+// the branch, or "" when there was nothing to propose. It never
 // switches branch or touches the working tree; once the pull request is merged, the next pull finds
 // the changes already committed. The branch is kept even when the push or the pull request fails;
 // the error says what to do by hand.
-func (v Vault) Propose(ctx context.Context, sessionID string) error {
+func (v Vault) Propose(ctx context.Context, sessionID string) (string, error) {
 	paths, err := v.sessionChanges(ctx, sessionID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if len(paths) == 0 {
-		return v.Release(ctx, sessionID)
+		return "", v.Release(ctx, sessionID)
 	}
 	base, err := v.git(ctx, "symbolic-ref", "--short", "HEAD")
 	if err != nil {
-		return err
+		return "", err
 	}
 	base = strings.TrimSpace(base)
 	branch, err := v.pendingBranchHolding(ctx, paths)
 	if err != nil {
-		return err
+		return "", err
 	}
 	newBranch := branch == ""
 	parent := "HEAD"
@@ -94,10 +95,10 @@ func (v Vault) Propose(ctx context.Context, sessionID string) error {
 	parentID = strings.TrimSpace(parentID)
 	commit, err := v.commitPaths(ctx, parentID, paths, "docs: session notes "+v.now().Format("2006-01-02 15:04"))
 	if err != nil {
-		return err
+		return "", err
 	}
 	if commit == "" {
-		return v.Release(ctx, sessionID)
+		return "", v.Release(ctx, sessionID)
 	}
 	if newBranch {
 		_, err = v.git(ctx, "branch", "-q", branch, commit)
@@ -105,10 +106,29 @@ func (v Vault) Propose(ctx context.Context, sessionID string) error {
 		_, err = v.git(ctx, "update-ref", "refs/heads/"+branch, commit, parentID)
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	// The commit is on a branch now, so the claims have done their job even if sharing fails.
-	return errors.Join(v.Release(ctx, sessionID), v.share(ctx, base, branch, newBranch))
+	return branch, errors.Join(v.Release(ctx, sessionID), v.share(ctx, base, branch, newBranch))
+}
+
+// ProposeAndMerge proposes the session's changes as Propose does, merges the pull request and
+// pulls, which leaves the vault on its branch with nothing of this session's left to commit and no
+// session branch behind. A pull request that cannot be merged stays open, and the error says so.
+func (v Vault) ProposeAndMerge(ctx context.Context, sessionID string) error {
+	branch, err := v.Propose(ctx, sessionID)
+	if err != nil || branch == "" {
+		return err
+	}
+	mergeCtx, cancel := context.WithTimeout(ctx, remoteTimeout)
+	defer cancel()
+	if out, err := v.gh(mergeCtx, "pr", "merge", branch, "--squash", "--delete-branch"); err != nil {
+		return fmt.Errorf("could not merge the pull request for %s; merge it by hand: %w: %s", branch, err, out)
+	}
+	if err := v.Pull(ctx); err != nil {
+		return fmt.Errorf("%s is merged but the vault was not pulled; the next session start retries: %w", branch, err)
+	}
+	return v.DeleteMergedProposals(ctx)
 }
 
 // pendingBranchHolding returns the newest pending session branch that changes one of paths, or "".
@@ -216,18 +236,24 @@ func (v Vault) share(ctx context.Context, base, branch string, newBranch bool) e
 }
 
 func (v Vault) openPullRequest(ctx context.Context, base, branch string) error {
-	gh, err := exec.LookPath("gh")
-	if err != nil {
-		return fmt.Errorf("gh not found; open a pull request for %s by hand", branch)
-	}
 	ctx, cancel := context.WithTimeout(ctx, remoteTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, gh, "pr", "create", "--base", base, "--head", branch, "--fill")
-	cmd.Dir = v.dir
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("could not open a pull request for %s; open it by hand: %w: %s", branch, err, strings.TrimSpace(string(out)))
+	if out, err := v.gh(ctx, "pr", "create", "--base", base, "--head", branch, "--fill"); err != nil {
+		return fmt.Errorf("could not open a pull request for %s; open it by hand: %w: %s", branch, err, out)
 	}
 	return nil
+}
+
+// gh runs GitHub's CLI in the vault and returns what it printed.
+func (v Vault) gh(ctx context.Context, args ...string) (string, error) {
+	path, err := exec.LookPath("gh")
+	if err != nil {
+		return "", errors.New("gh not found")
+	}
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Dir = v.dir
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
 }
 
 func firstLine(s string) string {
