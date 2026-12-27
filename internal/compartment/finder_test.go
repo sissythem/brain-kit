@@ -107,6 +107,8 @@ func TestSessionPrefersTheDeepestFolder(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, os.MkdirAll(tt.folder, 0o700))
+
 			session, err := NewFinder(home, defaultProfile(home)).Session(tt.folder)
 
 			require.NoError(t, err)
