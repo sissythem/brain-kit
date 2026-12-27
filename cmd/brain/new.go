@@ -26,7 +26,7 @@ func runNew(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 // parseNewArgs reads `brain new <name> --kind K [--config-dir D] [--vault V] [--code-root R]...
-// [--tmux-prefix P] [--sync push|pr] [--default-profile load|warn]`, with options in any order.
+// [--tmux-prefix P] [--sync push|pr|automerge] [--default-profile load|warn]`, with options in any order.
 func parseNewArgs(args []string) (provision.NewOptions, error) {
 	var opts provision.NewOptions
 	for i := 0; i < len(args); i++ {
@@ -57,8 +57,8 @@ func setNewOption(opts *provision.NewOptions, option, value string) error {
 		opts.Kind = kind
 	case "--sync":
 		sync := compartment.SyncMode(value)
-		if sync != compartment.SyncPush && sync != compartment.SyncPR {
-			return fmt.Errorf("--sync must be push or pr: '%s'", value)
+		if sync != compartment.SyncPush && !sync.UsesPullRequests() {
+			return fmt.Errorf("--sync must be push, pr or automerge: '%s'", value)
 		}
 		opts.Sync = sync
 	case "--default-profile":

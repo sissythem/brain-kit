@@ -107,7 +107,7 @@ func TestProposeCommitsOnASessionBranchAndOpensAPullRequest(t *testing.T) {
 	write(t, vault, "knowledge/retry.md", "proposed\n")
 	branch := SessionBranchPrefix + "20261204-173005-s1"
 
-	err := New(vault).WithClock(fixedClock).Propose(context.Background(), "s1")
+	_, err := New(vault).WithClock(fixedClock).Propose(context.Background(), "s1")
 
 	require.NoError(t, err)
 	assert.Equal(t, "main\n", run(t, vault, "symbolic-ref", "--short", "HEAD"))
@@ -125,7 +125,7 @@ func TestProposeWithoutChangesCreatesNoBranch(t *testing.T) {
 	vault := newVault(t)
 	calls := stubGH(t, false)
 
-	err := New(vault).Propose(context.Background(), "s1")
+	_, err := New(vault).Propose(context.Background(), "s1")
 
 	require.NoError(t, err)
 	pending, err := New(vault).PendingProposals(context.Background())
@@ -154,11 +154,55 @@ func TestProposeKeepsTheCommitWhenItCannotShareIt(t *testing.T) {
 			tt.setUp(t, vault)
 			write(t, vault, "knowledge/retry.md", "proposed\n")
 
-			err := New(vault).WithClock(fixedClock).Propose(context.Background(), "s1")
+			_, err := New(vault).WithClock(fixedClock).Propose(context.Background(), "s1")
 
 			assert.ErrorContains(t, err, tt.wantErr)
 			assert.Equal(t, "main\n", run(t, vault, "symbolic-ref", "--short", "HEAD"))
 			assert.True(t, strings.Contains(run(t, vault, "branch"), SessionBranchPrefix+"20261204-173005-s1"))
 		})
 	}
+}
+
+// stubMergingGH puts a gh on PATH that does what `pr merge <branch>` does when main has not moved:
+// it moves the remote's main to the branch and deletes the remote branch.
+func stubMergingGH(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	script := "#!/bin/sh\n" +
+		"[ \"$2\" = merge ] || exit 0\n" +
+		"git push -q origin \"$3:main\" && git push -q origin --delete \"$3\"\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o700))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestProposeAndMergeLeavesTheVaultCleanAndUpToDate(t *testing.T) {
+	vault := newVault(t)
+	withRemote(t, vault)
+	stubMergingGH(t)
+	write(t, vault, "knowledge/retry.md", "merged\n")
+
+	err := New(vault).WithClock(fixedClock).ProposeAndMerge(context.Background(), "s1")
+
+	require.NoError(t, err)
+	assert.Empty(t, run(t, vault, "status", "--porcelain"))
+	assert.Equal(t, "merged\n", run(t, vault, "show", "HEAD:knowledge/retry.md"))
+	assert.Equal(t, run(t, vault, "rev-parse", "origin/main"), run(t, vault, "rev-parse", "HEAD"))
+	assert.Empty(t, run(t, vault, "branch", "--list", SessionBranchPrefix+"*"))
+}
+
+func TestProposeAndMergeKeepsTheBranchWhenTheMergeFails(t *testing.T) {
+	vault := newVault(t)
+	withRemote(t, vault)
+	dir := t.TempDir()
+	script := "#!/bin/sh\n[ \"$2\" = merge ] && { echo conflict; exit 1; }\nexit 0\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o700))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	write(t, vault, "knowledge/retry.md", "kept\n")
+
+	err := New(vault).WithClock(fixedClock).ProposeAndMerge(context.Background(), "s1")
+
+	assert.ErrorContains(t, err, "merge it by hand")
+	assert.ErrorContains(t, err, "conflict")
+	assert.FileExists(t, filepath.Join(vault, "knowledge/retry.md"))
+	assert.NotEmpty(t, run(t, vault, "branch", "--list", SessionBranchPrefix+"*"))
 }

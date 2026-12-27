@@ -9,7 +9,7 @@ import (
 const usage = `Usage: brain <command>
 
   new <name> --kind work|project|personal [--config-dir D] [--vault V]
-      [--code-root R]... [--tmux-prefix P] [--sync push|pr] [--default-profile load|warn]
+      [--code-root R]... [--tmux-prefix P] [--sync push|pr|automerge] [--default-profile load|warn]
                       create a compartment, or repair or change one (safe to re-run)
   list                show every compartment on this machine
   run <name> [args]   start Claude with a compartment's profile (where .envrc is not read)

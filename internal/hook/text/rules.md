@@ -1,6 +1,10 @@
 ## Brain rules
 
-- Search this brain with `brain search "<query>"` (add `--project <slug>` to narrow it) before
+{{if .AskBeforeNoting}}- **Ask before noting.** This vault's notes reach its main branch unreviewed. Before the first
+  write of a session (a note, top of mind, knowledge or the backlog), ask the user once whether
+  to keep this session. If they say no, write nothing in the vault for it. A worker session does
+  not ask.
+{{end}}- Search this brain with `brain search "<query>"` (add `--project <slug>` to narrow it) before
   asking the user for context it may hold.
 - Keep the Today list in 00-home/top-of-mind.md current without being asked: `[ ]` to do,
   `[/]` in progress, `[x]` done, `[-]` dropped. Mark an item `[/]` when work on it starts

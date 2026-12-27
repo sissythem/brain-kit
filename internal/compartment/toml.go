@@ -22,7 +22,8 @@ kind = %[4]s
 code_roots = %[5]s
 # Start of the names of this compartment's tmux sessions; no other compartment's may overlap it.
 tmux_prefix = %[6]s
-# How session ends reach the remote: push (commit to the branch) or pr (one pull request per session).
+# How session ends reach the remote: push (commit to the branch), pr (one pull request per
+# session) or automerge (the same, merged at once).
 sync = %[7]s
 # load: sessions of a profile that is not a compartment (the desktop app, IDEs) that start in this
 # compartment's folders load its brain; warn: they are only told to switch profile.

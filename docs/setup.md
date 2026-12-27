@@ -116,7 +116,7 @@ meetings skill uses defaults and offers to write it once a sync works:
 | New compartment | `brain new <name> --kind work\|project\|personal --code-root <dir>`, then log in and install its plugins. Two compartments with the same first letter need `--tmux-prefix` for the second, since worker sessions are found by prefix |
 | Change a compartment's kind | `brain new <name> --kind <kind>`; the skills are relinked |
 | Add a code folder | `brain new <name> --code-root <dir>`; existing folders are kept |
-| Change the sync mode | set `sync = "push"` or `"pr"` in `brain.toml` |
+| Change the sync mode | set `sync = "push"`, `"pr"` or `"automerge"` in `brain.toml`, after upgrading `brain` to a version that knows it |
 | List credentials to revoke at retirement | `credentials = [...]` in `brain.toml` (tokens, SSH keys, cloud profiles) |
 | Make a skill kind-specific | add `applies_to: <kind>[, <kind>]` to its frontmatter, then re-run `brain new <name>` for each compartment |
 | Pick up a brain-kit update | upgrade `brain` (install the new release's package or archive, or run `go install` again), then re-run `brain new <name>` for each compartment and `brain guard` if you use it: they point the skill links at the new version's skills and refresh the hooks |

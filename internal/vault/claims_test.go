@@ -44,7 +44,7 @@ func TestProposeLeavesTheWorkingTreeAndOtherSessionsAlone(t *testing.T) {
 	require.NoError(t, v.Claim(ctx, "them", "sessions/theirs.md"))
 	head := run(t, vault, "rev-parse", "HEAD")
 
-	require.NoError(t, v.Propose(ctx, "me"))
+	propose(t, v, "me")
 
 	branch := SessionBranchPrefix + "20261204-173005-me"
 	assert.Equal(t, "M\t00-home/top-of-mind.md\n", committedFiles(t, vault, branch))
@@ -86,11 +86,11 @@ func TestAChangeWaitingInASessionBranchIsNotProposedAgain(t *testing.T) {
 	calls := stubGH(t, false)
 	ctx := context.Background()
 	write(t, vault, "sessions/first.md", "first\n")
-	require.NoError(t, New(vault).WithClock(fixedClock).Propose(ctx, "first"))
+	propose(t, New(vault).WithClock(fixedClock), "first")
 	require.NoError(t, New(vault).Release(ctx, "first"))
 	later := New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) })
 
-	require.NoError(t, later.Propose(ctx, "second"))
+	propose(t, later, "second")
 
 	pending, err := later.PendingProposals(ctx)
 	require.NoError(t, err)
@@ -168,7 +168,7 @@ func TestPullAfterTheProposalIsMergedBringsTheNoteInCleanly(t *testing.T) {
 	v := New(vault).WithClock(fixedClock)
 	write(t, vault, "sessions/note.md", "note\n")
 	require.NoError(t, v.Claim(ctx, "me", "sessions/note.md"))
-	require.NoError(t, v.Propose(ctx, "me"))
+	propose(t, v, "me")
 	branch := SessionBranchPrefix + "20261204-173005-me"
 	// The pull request is merged on the remote and its branch deleted.
 	run(t, other, "fetch", "-q", "origin", branch)
@@ -220,7 +220,7 @@ func TestAProposalThatCannotBeSharedStillReleasesTheClaims(t *testing.T) {
 	v := New(vault)
 	require.NoError(t, v.Claim(ctx, "me", "sessions/note.md"))
 
-	err := v.Propose(ctx, "me")
+	_, err := v.Propose(ctx, "me")
 
 	assert.ErrorContains(t, err, "not pushed")
 	claims, err := v.allClaims(ctx)
@@ -276,11 +276,11 @@ func TestEditingAProposedNoteAddsToItsPullRequest(t *testing.T) {
 	ctx := context.Background()
 	write(t, vault, "sessions/note.md", "first\n")
 	require.NoError(t, New(vault).Claim(ctx, "me", "sessions/note.md"))
-	require.NoError(t, New(vault).WithClock(fixedClock).Propose(ctx, "me"))
+	propose(t, New(vault).WithClock(fixedClock), "me")
 	write(t, vault, "sessions/note.md", "first\nsecond\n")
 	require.NoError(t, New(vault).Claim(ctx, "cleared", "sessions/note.md"))
 
-	require.NoError(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }).Propose(ctx, "cleared"))
+	propose(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }), "cleared")
 
 	branch := SessionBranchPrefix + "20261204-173005-me"
 	pending, err := New(vault).PendingProposals(ctx)
@@ -323,11 +323,10 @@ func TestAProposedSymlinkIsNotProposedAgain(t *testing.T) {
 	vault := newVault(t)
 	withRemote(t, vault)
 	calls := stubGH(t, false)
-	ctx := context.Background()
 	require.NoError(t, os.Symlink("../00-home/top-of-mind.md", filepath.Join(vault, "sessions-link.md")))
-	require.NoError(t, New(vault).WithClock(fixedClock).Propose(ctx, "first"))
+	propose(t, New(vault).WithClock(fixedClock), "first")
 
-	require.NoError(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }).Propose(ctx, "second"))
+	propose(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }), "second")
 
 	recorded, err := os.ReadFile(calls)
 	require.NoError(t, err)
@@ -376,11 +375,10 @@ func TestADeletionWaitingInASessionBranchIsNotProposedAgain(t *testing.T) {
 	vault := newVault(t)
 	withRemote(t, vault)
 	calls := stubGH(t, false)
-	ctx := context.Background()
 	require.NoError(t, os.Remove(filepath.Join(vault, "00-home/top-of-mind.md")))
-	require.NoError(t, New(vault).WithClock(fixedClock).Propose(ctx, "first"))
+	propose(t, New(vault).WithClock(fixedClock), "first")
 
-	require.NoError(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }).Propose(ctx, "second"))
+	propose(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }), "second")
 
 	recorded, err := os.ReadFile(calls)
 	require.NoError(t, err)
@@ -391,12 +389,11 @@ func TestAChangedVersionOfAProposedFileIsProposedAgain(t *testing.T) {
 	vault := newVault(t)
 	withRemote(t, vault)
 	stubGH(t, false)
-	ctx := context.Background()
 	write(t, vault, "knowledge/hand.md", "first\n")
-	require.NoError(t, New(vault).WithClock(fixedClock).Propose(ctx, "first"))
+	propose(t, New(vault).WithClock(fixedClock), "first")
 	write(t, vault, "knowledge/hand.md", "second\n")
 
-	require.NoError(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }).Propose(ctx, "second"))
+	propose(t, New(vault).WithClock(func() time.Time { return fixedClock().Add(time.Hour) }), "second")
 
 	branch := SessionBranchPrefix + "20261204-173005-first"
 	assert.Equal(t, "second\n", run(t, vault, "show", branch+":knowledge/hand.md"), "added to the pending branch")
@@ -467,4 +464,11 @@ func TestSnapshotLeavesFilesSomeoneStagedStaged(t *testing.T) {
 	require.NoError(t, v.Snapshot(ctx, "me"))
 
 	assert.Equal(t, "A  knowledge/staged.md\n", run(t, vault, "status", "--porcelain"))
+}
+
+// propose proposes the session's changes and fails the test when that fails.
+func propose(t *testing.T, v Vault, sessionID string) {
+	t.Helper()
+	_, err := v.Propose(context.Background(), sessionID)
+	require.NoError(t, err)
 }
