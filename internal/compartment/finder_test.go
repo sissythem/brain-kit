@@ -91,6 +91,30 @@ func TestSessionFindsTheFoldersCompartment(t *testing.T) {
 	}
 }
 
+func TestSessionPrefersTheDeepestFolder(t *testing.T) {
+	home := t.TempDir()
+	acme := addCompartment(t, home, "acme", ProfileLoad)
+	addCompartment(t, home, "zeta", ProfileLoad)
+	require.NoError(t, AddCodeRoots(acme, []string{home}))
+	tests := []struct {
+		name, folder, want string
+	}{
+		{"home", home, "acme"},
+		{"folder no other compartment claims", filepath.Join(home, "code", "other"), "acme"},
+		{"nested code root", filepath.Join(home, "code", "zeta"), "zeta"},
+		{"inside the nested code root", filepath.Join(home, "code", "zeta", "api"), "zeta"},
+		{"nested vault", filepath.Join(home, "brains", "zeta", "vault"), "zeta"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			session, err := NewFinder(home, defaultProfile(home)).Session(tt.folder)
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, session.Name)
+		})
+	}
+}
+
 func TestSessionFollowsSymlinksToTheCodeRoot(t *testing.T) {
 	home := t.TempDir()
 	addCompartment(t, home, "acme", ProfileLoad)
