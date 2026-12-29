@@ -1,0 +1,39 @@
+# Without Claude Code, workers run Lumo Code: found again by session name after a reboot, in a git
+# worktree brain makes. LUMO_PATH has no claude on it.
+
+mkdir $HOME/code/acme
+exec brain new acme --kind work --code-root $HOME/code/acme
+env CLAUDE_CONFIG_DIR=$HOME/.claude-acme
+env PATH=$LUMO_PATH
+exec git init -q $HOME/code/acme/app
+exec git -C $HOME/code/acme/app commit -q --allow-empty -m first
+mkdir $HOME/brains/acme/vault/workers
+cp parser.md $HOME/brains/acme/vault/workers/parser.md
+
+exec brain worker start parser --dir $HOME/code/acme/app --worktree
+! stdout 'trust'
+waitfor $HOME/lumo-calls.log '(?s)--name parser-[0-9a-f]+ .*workers/parser\.md.*config=.*\.claude-acme dir=.*/app-parser'
+exec tmux kill-server
+exec brain worker revive
+waitfor $HOME/lumo-calls.log '--resume parser-[0-9a-f]+ config=.*\.claude-acme dir=.*/app-parser'
+exec brain worker stop parser
+
+# After a compaction the next prompt, and only that one, gets the brain's context again.
+cd $HOME/code/acme
+stdin $WORK/input.json
+exec brain hook compact-context
+! stdout .
+stdin $WORK/input.json
+exec brain hook compact-mark
+! stdout .
+stdin $WORK/input.json
+exec brain hook compact-context
+stdout 'The conversation was compacted'
+stdin $WORK/input.json
+exec brain hook compact-context
+! stdout .
+
+-- parser.md --
+# parser brief
+-- input.json --
+{"session_id": "me", "event": "user_prompt"}

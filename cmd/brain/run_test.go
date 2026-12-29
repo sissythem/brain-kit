@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/sissythem/brain-kit/internal/compartment"
+	"github.com/sissythem/brain-kit/internal/worker"
 )
 
 func TestLaunchEnvSetsTheConfigDirOnce(t *testing.T) {
@@ -31,18 +32,18 @@ func TestLaunchScriptLoadsTheEnvFileAndPassesArgumentsThrough(t *testing.T) {
 	manifest := compartment.Manifest{ConfigDir: dir}
 	t.Setenv("PATH", dir+":/usr/bin:/bin")
 
-	out, err := exec.Command("bash", launchArgs(manifest, []string{"--name", "two words"})[1:]...).Output()
+	out, err := exec.Command("bash", launchArgs(worker.AgentClaude, manifest, []string{"--name", "two words"})[1:]...).Output()
 
 	require.NoError(t, err)
 	assert.Equal(t, "acme|--name|two words|", string(out))
 }
 
-func TestLaunchScriptWithoutAnEnvFileStillStartsClaude(t *testing.T) {
+func TestLaunchScriptWithoutAnEnvFileStillStartsTheAgent(t *testing.T) {
 	dir := t.TempDir()
-	writeExecutable(t, dir, "claude", "#!/bin/sh\nprintf 'started'\n")
+	writeExecutable(t, dir, "lumo", "#!/bin/sh\nprintf 'started'\n")
 	t.Setenv("PATH", dir+":/usr/bin:/bin")
 
-	out, err := exec.Command("bash", launchArgs(compartment.Manifest{ConfigDir: dir}, nil)[1:]...).Output()
+	out, err := exec.Command("bash", launchArgs(worker.AgentLumo, compartment.Manifest{ConfigDir: dir}, nil)[1:]...).Output()
 
 	require.NoError(t, err)
 	assert.Equal(t, "started", string(out))

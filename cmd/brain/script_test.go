@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,7 +54,12 @@ func setupScriptEnv(env *testscript.Env, stubs string) error {
 		_ = kill.Run()
 		_ = os.RemoveAll(socketDir)
 	})
+	lumoPath, err := pathWithoutClaude(env, stubs)
+	if err != nil {
+		return err
+	}
 	vars := map[string]string{
+		"LUMO_PATH":         lumoPath,
 		"HOME":              home,
 		"XDG_CACHE_HOME":    filepath.Join(home, ".cache"),
 		"XDG_CONFIG_HOME":   filepath.Join(home, ".config"),
@@ -76,6 +82,17 @@ func setupScriptEnv(env *testscript.Env, stubs string) error {
 		env.Setenv(key, value)
 	}
 	return nil
+}
+
+// pathWithoutClaude is a PATH with the stand-in for lumo and no folder that holds a claude.
+func pathWithoutClaude(env *testscript.Env, stubs string) (string, error) {
+	kept := []string{filepath.Join(filepath.Dir(stubs), "lumo-stubs")}
+	for _, dir := range filepath.SplitList(env.Getenv("PATH")) {
+		if _, err := os.Stat(filepath.Join(dir, "claude")); os.IsNotExist(err) {
+			kept = append(kept, dir)
+		}
+	}
+	return strings.Join(kept, string(filepath.ListSeparator)), nil
 }
 
 // cmdEnvsubst replaces $VAR and ${VAR} in each named file with the script's environment, for

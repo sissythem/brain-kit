@@ -51,7 +51,10 @@ type startInput struct {
 // stopped. It prints nothing outside compartments, and only a warning in a folder whose
 // compartment keeps its brain to its own profile.
 func SessionStart(ctx context.Context, env Env, stdin io.Reader, out io.Writer) error {
-	input := readStartInput(stdin, env.WorkingDir)
+	return printStart(ctx, env, readStartInput(stdin, env.WorkingDir), out)
+}
+
+func printStart(ctx context.Context, env Env, input startInput, out io.Writer) error {
 	session, err := env.Finder.Session(input.Cwd)
 	var guarded *compartment.GuardedError
 	switch {

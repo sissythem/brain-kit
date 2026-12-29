@@ -1,4 +1,4 @@
-// Package worker runs worker sessions: one Claude session per task, each in its own detached tmux
+// Package worker runs worker sessions: one agent session per task, each in its own detached tmux
 // session and primed from a brief in the vault (workers/<slug>.md). What brain-kit keeps about a
 // worker between commands is a record in the compartment's config directory, which is machine
 // local; what the worker is doing right now is read from tmux each time.
@@ -38,6 +38,8 @@ type Config struct {
 	// Launcher is the command that starts Claude with the compartment's profile and environment
 	// file (`brain run <name>`). Claude's own arguments are added after it.
 	Launcher []string
+	// Agent is the agent the launcher starts, which decides the arguments it is given.
+	Agent Agent
 	// Bell is what the bell hook puts in front of a session's name while Claude waits for the
 	// user.
 	Bell string
@@ -77,15 +79,25 @@ func (w Workers) Start(ctx context.Context, opts StartOptions, out io.Writer) er
 		return fmt.Errorf("worker %s is already running", opts.Slug)
 	}
 	rec := record{Slug: opts.Slug, Dir: opts.Dir, Worktree: opts.Worktree, SessionID: newSessionID(), Started: w.cfg.Now()}
+	if rec.Worktree && w.cfg.Agent == AgentLumo {
+		dir, err := addWorktree(ctx, rec.Dir, rec.Slug)
+		if err != nil {
+			return err
+		}
+		rec.Dir = dir
+	}
 	if err := w.writeRecord(rec); err != nil {
 		return fmt.Errorf("writing the record of worker %s: %w", rec.Slug, err)
 	}
 	if err := w.launch(ctx, rec); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintf(out, "worker %s started in tmux session %s (attach: brain worker attach %s)\n"+
-		"In a folder Claude has not seen before it first asks whether you trust it: check with brain worker list.\n",
+	_, err := fmt.Fprintf(out, "worker %s started in tmux session %s (attach: brain worker attach %s)\n",
 		rec.Slug, w.sessionName(rec.Slug), rec.Slug)
+	if err != nil || w.cfg.Agent == AgentLumo {
+		return err
+	}
+	_, err = fmt.Fprintln(out, "In a folder Claude has not seen before it first asks whether you trust it: check with brain worker list.")
 	return err
 }
 
@@ -238,7 +250,7 @@ func (w Workers) resume(ctx context.Context, rec record) error {
 	if info, err := os.Stat(rec.Dir); err != nil || !info.IsDir() {
 		return fmt.Errorf("worker directory does not exist: %s", rec.Dir)
 	}
-	return w.openSession(ctx, rec, "--resume", rec.SessionID)
+	return w.openSession(ctx, rec, w.cfg.Agent.resumeArgs(rec)...)
 }
 
 // printVerdict prints one line of revive's report: the slug, then what happened to it.
@@ -313,11 +325,7 @@ func (w Workers) launch(ctx context.Context, rec record) error {
 	if err != nil {
 		return err
 	}
-	args := []string{"--session-id", rec.SessionID, "--name", rec.Slug}
-	if rec.Worktree {
-		args = append(args, "--worktree", rec.Slug)
-	}
-	return w.openSession(ctx, rec, append(args, prompt)...)
+	return w.openSession(ctx, rec, w.cfg.Agent.startArgs(rec, prompt)...)
 }
 
 // firstPrompt is what a worker reads first. Every worker checks its own brief against reality

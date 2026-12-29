@@ -72,6 +72,26 @@ func TestSessionEndCommitsWhatTheSessionWroteAndNotAnotherSessionsWork(t *testin
 	assert.FileExists(t, filepath.Join(vault, ".git", "brain", "claims", "them"))
 }
 
+func TestClaimVaultWritesReadsLumoCodesInput(t *testing.T) {
+	home, codeRoot := newHome(t)
+	vault := gitVault(t, home)
+	env := startEnv(home, codeRoot)
+	env.WorkingDir = codeRoot
+	written := filepath.Join(vault, "mine.md")
+	relative, err := filepath.Rel(codeRoot, written)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(written, []byte("mine\n"), 0o600))
+
+	toolCall(t, env, `{"session_id":"me","event":"post_tool","tool":"filesystem__fs_write","args":{"path":"`+relative+`"}}`)
+	toolCall(t, env, `{"session_id":"me","event":"pre_tool","tool":"bash__run","args":{"command":"echo"}}`)
+	require.NoError(t, os.WriteFile(filepath.Join(vault, "shell.md"), []byte("shell\n"), 0o600))
+	toolCall(t, env, `{"session_id":"me","event":"post_tool","tool":"bash__run","args":{"command":"echo"},"output":""}`)
+
+	claims, err := os.ReadFile(filepath.Join(vault, ".git", "brain", "claims", "me"))
+	require.NoError(t, err)
+	assert.Equal(t, "mine.md\x00shell.md\x00", string(claims))
+}
+
 func TestClaimVaultWritesOutsideCompartmentsDoesNothing(t *testing.T) {
 	home, _ := newHome(t)
 

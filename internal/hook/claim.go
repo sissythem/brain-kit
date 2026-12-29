@@ -2,9 +2,12 @@ package hook
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"path/filepath"
 
 	"github.com/sissythem/brain-kit/internal/compartment"
 	"github.com/sissythem/brain-kit/internal/vault"
@@ -21,6 +24,43 @@ type toolInput struct {
 		FilePath     string `json:"file_path"`
 		NotebookPath string `json:"notebook_path"`
 	} `json:"tool_input"`
+
+	// Lumo Code sends these instead.
+	LumoEvent string          `json:"event"`
+	LumoTool  string          `json:"tool"`
+	LumoArgs  json.RawMessage `json:"args"`
+}
+
+// fromLumo rewrites Lumo Code's input as Claude Code's. Lumo Code sends no id for the call, so a
+// hash of its arguments keeps shell commands that run at the same time apart. Its file paths may
+// be relative to the session's folder.
+func (t *toolInput) fromLumo() error {
+	switch t.LumoEvent {
+	case "pre_tool":
+		t.Event = "PreToolUse"
+	case "post_tool":
+		t.Event = "PostToolUse"
+	default:
+		return nil
+	}
+	if t.LumoTool == "bash__run" {
+		t.ToolName = "Bash"
+		sum := sha256.Sum256(t.LumoArgs)
+		t.ToolUseID = hex.EncodeToString(sum[:8])
+		return nil
+	}
+	t.ToolName = t.LumoTool
+	var args struct {
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal(t.LumoArgs, &args); err != nil {
+		return err
+	}
+	if args.Path != "" && !filepath.IsAbs(args.Path) {
+		args.Path = filepath.Join(t.Cwd, args.Path)
+	}
+	t.ToolInput.FilePath = args.Path
+	return nil
 }
 
 // ClaimVaultWrites records which vault files a session changes, so its end hook commits those and
@@ -38,6 +78,9 @@ func ClaimVaultWrites(ctx context.Context, env Env, stdin io.Reader) error {
 	}
 	if input.Cwd == "" {
 		input.Cwd = env.WorkingDir
+	}
+	if err := input.fromLumo(); err != nil {
+		return err
 	}
 	session, err := env.Finder.Session(input.Cwd)
 	var guarded *compartment.GuardedError
