@@ -12,7 +12,7 @@ const usage = `Usage: brain <command>
       [--code-root R]... [--tmux-prefix P] [--sync push|pr|automerge] [--default-profile load|warn]
                       create a compartment, or repair or change one (safe to re-run)
   list                show every compartment on this machine
-  run <name> [args]   start Claude with a compartment's profile (where .envrc is not read)
+  run <name> [args]   start Claude Code, or else Lumo Code, with a compartment's profile
   guard [config dir]  give a profile that is not a compartment (default ~/.claude, used by the
                       desktop app) the brain hooks: its sessions load the compartment whose folder
                       they start in, or are warned when that compartment keeps to its own profile

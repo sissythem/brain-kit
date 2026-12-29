@@ -53,9 +53,15 @@ func runWorker(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	if err != nil {
 		return fmt.Errorf("finding the brain binary: %w", err)
 	}
+	// Without an agent, listing and stopping workers still work; only starting one fails, in `run`.
+	agent, err := worker.FindAgent()
+	if err != nil && (args[0] == "start" || args[0] == "revive") {
+		return err
+	}
 	workers := worker.New(worker.Config{
 		Compartment: session.Manifest,
 		Launcher:    []string{binary, "run", session.Name},
+		Agent:       agent,
 		Bell:        hook.Bell,
 		Now:         time.Now,
 	})

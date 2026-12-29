@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/sissythem/brain-kit/internal/compartment"
+	"github.com/sissythem/brain-kit/internal/worker"
 )
 
 // compartmentEnvName is the optional file of shell exports for one compartment only (git author,
@@ -18,14 +19,14 @@ import (
 const compartmentEnvName = "compartment.env"
 
 // launchScript loads the compartment's env file, when it has one, and replaces itself with
-// Claude. compartment.env is the user's own shell file, so a shell has to read it.
-const launchScript = `env_file="$1"; shift; if [ -f "$env_file" ]; then . "$env_file"; fi; exec claude "$@"`
+// the agent (Claude Code or Lumo Code). compartment.env is the user's own shell file, so a shell has to read it.
+const launchScript = `env_file="$1"; agent="$2"; shift 2; if [ -f "$env_file" ]; then . "$env_file"; fi; exec "$agent" "$@"`
 
-// runRun starts Claude with a compartment's profile, for launchers that do not read .envrc (the
-// desktop app, IDE terminals, scripts, worker sessions). It replaces this process with Claude.
+// runRun starts the installed agent, Claude Code or else Lumo Code, with a compartment's profile, for launchers that do not read .envrc (the
+// desktop app, IDE terminals, scripts, worker sessions). It replaces this process with the agent.
 func runRun(_ context.Context, args []string, _, _ io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: brain run <name> [claude arguments]")
+		return errors.New("usage: brain run <name> [agent arguments]")
 	}
 	finder, err := finderFromEnvironment()
 	if err != nil {
@@ -39,14 +40,18 @@ func runRun(_ context.Context, args []string, _, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return syscall.Exec(bash, launchArgs(manifest, args[1:]), launchEnv(manifest, os.Environ()))
+	agent, err := worker.FindAgent()
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(bash, launchArgs(agent, manifest, args[1:]), launchEnv(manifest, os.Environ()))
 }
 
-// launchArgs is bash's argument list: the script, a name for $0, the env file, then Claude's
-// arguments as given.
-func launchArgs(manifest compartment.Manifest, claudeArgs []string) []string {
+// launchArgs is bash's argument list: the script, a name for $0, the env file, the agent, then
+// the agent's arguments as given.
+func launchArgs(agent worker.Agent, manifest compartment.Manifest, agentArgs []string) []string {
 	envFile := filepath.Join(manifest.ConfigDir, compartmentEnvName)
-	return append([]string{"bash", "-c", launchScript, "brain-run", envFile}, claudeArgs...)
+	return append([]string{"bash", "-c", launchScript, "brain-run", envFile, string(agent)}, agentArgs...)
 }
 
 // launchEnv is the environment with CLAUDE_CONFIG_DIR set to the compartment's config directory,
