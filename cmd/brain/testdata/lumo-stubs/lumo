@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stand-in for the Lumo Code CLI in tests: records its arguments and folder and stays alive.
+printf "%s config=%s dir=%s\n" "$*" "${CLAUDE_CONFIG_DIR:-}" "$PWD" >>"$HOME/lumo-calls.log"
+sleep 30

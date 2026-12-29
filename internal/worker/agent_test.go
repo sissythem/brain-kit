@@ -45,4 +45,14 @@ func TestAddWorktreeCreatesItNextToTheRepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "app-parser", filepath.Base(path))
 	assert.FileExists(t, filepath.Join(path, ".git"))
+
+	again, err := addWorktree(context.Background(), repo, "parser")
+	require.NoError(t, err, "the worktree is still there")
+	assert.Equal(t, path, again)
+
+	require.NoError(t, os.RemoveAll(path))
+	again, err = addWorktree(context.Background(), repo, "parser")
+	require.NoError(t, err, "only the branch is left")
+	assert.Equal(t, path, again)
+	assert.FileExists(t, filepath.Join(path, ".git"))
 }

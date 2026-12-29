@@ -11,7 +11,7 @@ description: Bring back the active compartment's worker sessions after a reboot 
    - `left closed`: its brief says `done`, `collected` or `parked`, so it stays closed;
    - `already running`: nothing to do.
 3. Ask the user which to revive. On their yes, run `brain worker revive`. It resumes each
-   worker's own conversation (`claude --resume <session id>`) in a new tmux session, so the
+   worker's own conversation (`claude --resume` or `lumo --resume`) in a new tmux session, so the
    worker keeps everything it knew.
 4. A few seconds later run `brain worker list` again. Report each revived worker's state; a
    `needs-trust` worker needs the user to attach and answer.

@@ -1,4 +1,4 @@
-// Package worker runs worker sessions: one Claude session per task, each in its own detached tmux
+// Package worker runs worker sessions: one agent session per task, each in its own detached tmux
 // session and primed from a brief in the vault (workers/<slug>.md). What brain-kit keeps about a
 // worker between commands is a record in the compartment's config directory, which is machine
 // local; what the worker is doing right now is read from tmux each time.
@@ -92,9 +92,12 @@ func (w Workers) Start(ctx context.Context, opts StartOptions, out io.Writer) er
 	if err := w.launch(ctx, rec); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintf(out, "worker %s started in tmux session %s (attach: brain worker attach %s)\n"+
-		"In a folder Claude has not seen before it first asks whether you trust it: check with brain worker list.\n",
+	_, err := fmt.Fprintf(out, "worker %s started in tmux session %s (attach: brain worker attach %s)\n",
 		rec.Slug, w.sessionName(rec.Slug), rec.Slug)
+	if err != nil || w.cfg.Agent == AgentLumo {
+		return err
+	}
+	_, err = fmt.Fprintln(out, "In a folder Claude has not seen before it first asks whether you trust it: check with brain worker list.")
 	return err
 }
 

@@ -1,11 +1,11 @@
 ---
 name: brain-dispatch
-description: Turn an action into a worker: write a brief in the vault and launch a separate Claude session for it in tmux. Use when the user says "dispatch", "start a worker for X", "run these in parallel" or picks several Today actions to work on at once.
+description: Turn an action into a worker: write a brief in the vault and launch a separate agent session for it in tmux. Use when the user says "dispatch", "start a worker for X", "run these in parallel" or picks several Today actions to work on at once.
 ---
 
 # brain-dispatch
 
-One worker per task, each a separate Claude session the user can attach to. Past about three
+One worker per task, each a separate agent session the user can attach to. Past about three
 workers at once, suggest a manager (`brain-pm-tech-lead`) instead of more hand-driven ones.
 
 ## 1. Write the brief
@@ -64,7 +64,7 @@ a repository, use a scratch directory, not the vault and not another project's c
 
 Run `brain worker list` a few seconds later:
 
-- `needs-trust`: Claude is asking whether the folder is trusted. Only the user may answer:
+- `needs-trust`: Claude Code is asking whether the folder is trusted. Only the user may answer:
   tell them to run `brain worker attach <slug>`. Never answer it for them.
 - `working`, then `waiting`: the worker has checked its brief and proposed a plan. Read it with
   `brain worker peek <slug>` and show the user; the worker waits for their approval, sent with

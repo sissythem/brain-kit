@@ -6,17 +6,20 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/sissythem/brain-kit/internal/hook"
 )
 
-// hooks holds the Claude Code hooks this binary implements, run as `brain hook <name>`.
+// hooks holds the Claude Code and Lumo Code hooks this binary implements, run as `brain hook <name>`.
 var hooks = map[string]command{
-	"bell-clear":    runBellClear,
-	"bell-mark":     runBellMark,
-	"session-end":   runSessionEnd,
-	"session-start": runSessionStart,
-	"vault-claim":   runVaultClaim,
+	"bell-clear":      runBellClear,
+	"bell-mark":       runBellMark,
+	"compact-context": runCompactContext,
+	"compact-mark":    runCompactMark,
+	"session-end":     runSessionEnd,
+	"session-start":   runSessionStart,
+	"vault-claim":     runVaultClaim,
 }
 
 // runHook runs one hook. A hook never fails the session: its error is printed to stderr and the
@@ -50,6 +53,39 @@ func runSessionStart(ctx context.Context, _ []string, stdout, _ io.Writer) error
 		return err
 	}
 	return hook.SessionStart(ctx, env, os.Stdin, stdout)
+}
+
+// runCompactMark is Lumo Code's pre_compact hook, and runCompactContext its user_prompt hook.
+func runCompactMark(_ context.Context, _ []string, _, _ io.Writer) error {
+	env, err := hookEnv()
+	if err != nil {
+		return err
+	}
+	dir, err := compactionMarkDir()
+	if err != nil {
+		return err
+	}
+	return hook.MarkCompaction(env, dir, os.Stdin)
+}
+
+func runCompactContext(ctx context.Context, _ []string, stdout, _ io.Writer) error {
+	env, err := hookEnv()
+	if err != nil {
+		return err
+	}
+	dir, err := compactionMarkDir()
+	if err != nil {
+		return err
+	}
+	return hook.ContextAfterCompaction(ctx, env, dir, os.Stdin, stdout)
+}
+
+func compactionMarkDir() (string, error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(cache, "brain-kit", "compacted"), nil
 }
 
 // runSessionEnd commits and pushes, or proposes, the session's vault changes.
